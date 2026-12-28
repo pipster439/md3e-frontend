@@ -22,6 +22,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 import audit_md3e  # noqa: E402
 import build_components  # noqa: E402
 import color_to_css  # noqa: E402
+import fetch_fonts  # noqa: E402
 import shapes_to_css  # noqa: E402
 import spring_to_css  # noqa: E402
 
@@ -2814,6 +2815,238 @@ console.log(JSON.stringify({ postStopCalls, pressedAfterKeyboardClick, remaining
                 self.skipTest(f"No Chromium browser available for visual verification: {exc}")
         failures = [f"{r.name}: {r.detail}" for r in results if not r.passed]
         self.assertTrue(passed, f"Offline visual verification failures: {failures}")
+
+
+class FetchFontsAndPreloadTest(unittest.TestCase):
+    """Regression and security tests for icon font subsetting, preloads, and fetch_fonts.py."""
+
+    def test_fonts_css_uses_swap_and_compact_icon_subset(self) -> None:
+        fonts_css = FONTS_CSS.read_text(encoding="utf-8")
+        self.assertNotIn("font-display: block", fonts_css)
+        ms_block = re.search(
+            r"@font-face\s*\{[^}]*font-family:\s*'Material Symbols Outlined'[^}]*\}",
+            fonts_css,
+        )
+        self.assertIsNotNone(ms_block, "Missing @font-face for Material Symbols Outlined")
+        self.assertIn("font-display: swap;", ms_block.group(0))
+
+        icon_woff2 = FONTS_CSS.parent / "material-symbols-outlined.woff2"
+        self.assertTrue(icon_woff2.is_file(), "Missing subsetted material-symbols-outlined.woff2")
+        self.assertLess(
+            icon_woff2.stat().st_size,
+            500_000,
+            f"Expected compact subsetted icon font (<500 KB), got {icon_woff2.stat().st_size:,} bytes",
+        )
+
+    def test_starter_heads_preload_critical_woff2_fonts(self) -> None:
+        required_preloads = (
+            "../fonts/google-sans-flex-latin.woff2",
+            "../fonts/material-symbols-outlined.woff2",
+        )
+        for starter_path in (MINIMAL_HTML, STARTER_HTML, BENTO_HTML):
+            uncommented = audit_md3e.strip_html_comments(starter_path.read_text(encoding="utf-8"))
+            stylesheet_match = re.search(r"<link\b[^>]*rel=[\"']stylesheet[\"'][^>]*>", uncommented, re.I)
+            self.assertIsNotNone(stylesheet_match, f"{starter_path.name} missing stylesheet link")
+            first_stylesheet_pos = stylesheet_match.start()
+
+            for href in required_preloads:
+                preload_match = re.search(
+                    r"<link\b[^>]*rel=[\"']preload[\"'][^>]*href=[\"']"
+                    + re.escape(href)
+                    + r"[\"'][^>]*>",
+                    uncommented,
+                    re.I,
+                )
+                self.assertIsNotNone(
+                    preload_match,
+                    f"{starter_path.name} missing <link rel=\"preload\"> for {href}",
+                )
+                tag = preload_match.group(0)
+                self.assertRegex(tag, r'\bas=["\']font["\']', f"{starter_path.name} preload missing as=\"font\"")
+                self.assertRegex(
+                    tag,
+                    r'\btype=["\']font/woff2["\']',
+                    f"{starter_path.name} preload missing type=\"font/woff2\"",
+                )
+                self.assertRegex(tag, r"\bcrossorigin\b", f"{starter_path.name} preload missing crossorigin")
+                self.assertLess(
+                    preload_match.start(),
+                    first_stylesheet_pos,
+                    f"{starter_path.name} preload for {href} must appear before stylesheet links",
+                )
+
+    def test_icon_collection_and_subset_url_building(self) -> None:
+        icons = fetch_fonts.collect_icon_names(
+            [ROOT_DIR / "assets" / "starter"],
+            manifest_path=fetch_fonts.DEFAULT_ICON_MANIFEST,
+        )
+        self.assertEqual(icons, sorted(set(icons)))
+        required_dynamic_icons = {
+            "arrow_downward",
+            "arrow_upward",
+            "blur_off",
+            "blur_on",
+            "check",
+            "dark_mode",
+            "density_medium",
+            "density_small",
+            "dock_to_bottom",
+            "error",
+            "light_mode",
+            "menu",
+            "menu_open",
+            "pause",
+            "picture_in_picture",
+            "play_arrow",
+            "unfold_more",
+        }
+        self.assertTrue(
+            required_dynamic_icons.issubset(set(icons)),
+            f"Missing dynamic icons from subset: {sorted(required_dynamic_icons - set(icons))}",
+        )
+
+        subset_url = fetch_fonts.build_material_symbols_css_url(["home", "check", "home"])
+        self.assertIn("FILL,GRAD,opsz,wght@0..1,-50..200,20..48,100..700", subset_url)
+        self.assertIn("display=swap", subset_url)
+        self.assertTrue(subset_url.endswith("&icon_names=check,home"))
+
+        full_url = fetch_fonts.build_material_symbols_css_url(["home", "check"], full_icons=True)
+        self.assertIn("FILL,GRAD,opsz,wght@0..1,-50..200,20..48,100..700", full_url)
+        self.assertIn("display=swap", full_url)
+        self.assertNotIn("icon_names=", full_url)
+
+        with tempfile.TemporaryDirectory(prefix="md3e-manifest-") as tmp_dir:
+            json_manifest = pathlib.Path(tmp_dir) / "icons.json"
+            json_manifest.write_text(json.dumps(["star", "bolt"]), encoding="utf-8")
+            self.assertEqual(fetch_fonts.load_icon_manifest(json_manifest), {"star", "bolt"})
+
+    def test_fetch_bytes_rejects_local_file_and_disallowed_urls(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="md3e-canary-") as tmp_dir:
+            canary_path = pathlib.Path(tmp_dir) / "canary.txt"
+            canary_path.write_bytes(b"MD3E_CANARY_LOCAL_FILE_READ_9F2A\n")
+            with self.assertRaises(ValueError):
+                fetch_fonts._fetch_bytes(canary_path.as_uri())
+
+        for bad_url in (
+            "http://fonts.googleapis.com/css2?family=Roboto",
+            "https://evil.example/font.woff2",
+            "https://user:pass@fonts.googleapis.com/css2?family=Roboto",
+            "ftp://fonts.googleapis.com/font.woff2",
+            "data:text/plain;base64,SGVsbG8=",
+        ):
+            with self.assertRaises(ValueError, msg=f"Expected ValueError for {bad_url}"):
+                fetch_fonts._fetch_bytes(bad_url)
+
+        # Uppercase and trailing-dot hostnames normalize cleanly against allowlist
+        self.assertEqual(
+            fetch_fonts._validate_url("https://FONTS.GOOGLEAPIS.COM./css2?family=Roboto", fetch_fonts.ALLOWED_CSS_HOSTS),
+            "https://FONTS.GOOGLEAPIS.COM./css2?family=Roboto",
+        )
+        with self.assertRaises(ValueError):
+            fetch_fonts._validate_url("https://fonts.gstatic.com/s/font.woff2", fetch_fonts.ALLOWED_CSS_HOSTS)
+
+    def test_safe_redirect_handler_blocks_disallowed_redirects(self) -> None:
+        import urllib.request
+
+        handler = fetch_fonts._SafeRedirectHandler(fetch_fonts.ALLOWED_CSS_HOSTS)
+        orig_req = urllib.request.Request("https://fonts.googleapis.com/css2?family=Roboto")
+
+        allowed_req = handler.redirect_request(
+            orig_req, None, 302, "Found", {}, "/css2?family=Roboto+Flex"
+        )
+        self.assertEqual(allowed_req.full_url, "https://fonts.googleapis.com/css2?family=Roboto+Flex")
+
+        for bad_target in (
+            "http://fonts.googleapis.com/css2?family=Roboto",
+            "https://evil.example/steal",
+            "file:///etc/passwd",
+        ):
+            with self.assertRaises(ValueError, msg=f"Expected ValueError for redirect to {bad_target}"):
+                handler.redirect_request(orig_req, None, 302, "Found", {}, bad_target)
+
+    def test_fetch_bytes_enforces_max_bytes_limit(self) -> None:
+        import io
+        from unittest import mock
+
+        class _FakeResponse(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.close()
+
+        class _FakeOpener:
+            def __init__(self, payload: bytes) -> None:
+                self._payload = payload
+
+            def open(self, req, timeout=30):
+                del req, timeout
+                return _FakeResponse(self._payload)
+
+        url = "https://fonts.gstatic.com/s/test.woff2"
+        with mock.patch.object(fetch_fonts, "_build_opener", return_value=_FakeOpener(b"A" * 1024)):
+            self.assertEqual(len(fetch_fonts._fetch_bytes(url, max_bytes=1024)), 1024)
+        with mock.patch.object(fetch_fonts, "_build_opener", return_value=_FakeOpener(b"A" * 1025)):
+            with self.assertRaises(ValueError):
+                fetch_fonts._fetch_bytes(url, max_bytes=1024)
+
+    def test_sanitize_font_face_body_allowlists_descriptors(self) -> None:
+        raw_body = (
+            "font-family: 'Material Symbols Outlined';\n"
+            "font-style: normal;\n"
+            "font-weight: 100 700;\n"
+            "font-display: swap;\n"
+            "background-image: url(https://evil.example/leak.png);\n"
+            "behavior: url(evil.htc);\n"
+            "src: url(https://fonts.gstatic.com/l/font?kit=abc) format('woff2');\n"
+            "unicode-range: U+0000-00FF;\n"
+        )
+        sanitized = fetch_fonts._sanitize_font_face_body(raw_body, "material-symbols-outlined.woff2")
+        self.assertIn("font-family: 'Material Symbols Outlined';", sanitized)
+        self.assertIn("font-display: swap;", sanitized)
+        self.assertIn("src: url('./material-symbols-outlined.woff2') format('woff2');", sanitized)
+        self.assertNotIn("evil.example", sanitized)
+        self.assertNotIn("behavior:", sanitized)
+        self.assertNotIn("background-image:", sanitized)
+
+    def test_main_rejects_malicious_woff2_url_in_remote_css(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory(prefix="md3e-main-ssrf-") as tmp_dir:
+            tmp_path = pathlib.Path(tmp_dir)
+            canary_path = tmp_path / "canary.txt"
+            canary_path.write_bytes(b"MD3E_CANARY_LOCAL_FILE_READ_9F2A\n")
+            out_dir = tmp_path / "fonts"
+
+            malicious_css = (
+                "/* latin-ext */\n"
+                "@font-face {\n"
+                "  font-family: 'Google Sans Flex';\n"
+                f"  src: url({canary_path.as_uri()}) format('woff2');\n"
+                "}\n"
+                "/* latin */\n"
+                "@font-face {\n"
+                "  font-family: 'Google Sans Flex';\n"
+                f"  src: url({canary_path.as_uri()}) format('woff2');\n"
+                "}\n"
+            ).encode("utf-8")
+
+            real_fetch = fetch_fonts._fetch_bytes
+
+            def _mock_fetch(url: str, **kwargs):
+                if url.startswith("https://fonts.googleapis.com/"):
+                    return malicious_css
+                return real_fetch(url, **kwargs)
+
+            with (
+                mock.patch.object(fetch_fonts, "FONTS_DIR", out_dir),
+                mock.patch.object(fetch_fonts, "_fetch_bytes", side_effect=_mock_fetch),
+            ):
+                with self.assertRaises(ValueError):
+                    fetch_fonts.main(["--full-icons"])
+
+            self.assertFalse((out_dir / "google-sans-flex-latin-ext.woff2").exists())
+            self.assertFalse((out_dir / "google-sans-flex-latin.woff2").exists())
 
 
 if __name__ == "__main__":
