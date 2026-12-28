@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run unit and compliance test suite
+        run: python3 scripts/test_md3e.py
+
+      - name: Check Tailwind CSS presets
+        run: python3 scripts/tailwind_to_css.py --check
+
+      - name: Check component CSS bundle consistency
+        run: |
+          python3 scripts/build_components.py
+          git diff --exit-code
+
+      - name: Audit assets and references (strict mode)
+        run: python3 scripts/audit_md3e.py assets references --markdown --mode=strict --json
+
+      - name: Audit components (desktop-bento mode)
+        run: python3 scripts/audit_md3e.py assets/components --mode=desktop-bento --json
+
+      - name: Audit desktop-bento starter (desktop-bento mode)
+        run: python3 scripts/audit_md3e.py assets/starter/desktop-bento.html --mode=desktop-bento --json
