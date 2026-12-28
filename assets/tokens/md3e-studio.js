@@ -505,10 +505,18 @@ function getHdrA11yBlockReason(rootEl) {
  * @param {{ hdrEnabled?: boolean }} [opts]
  * @returns {string}
  */
-export function formatStudioCssPatch(valuesOrState, { hdrEnabled } = {}) {
+export function formatStudioCssPatch(valuesOrState, { hdrEnabled, spring: precomputedSpring } = {}) {
   const { values } = normalizeState(valuesOrState);
   const { brightness, contrast } = computeOpticalLayerVars(values);
-  const spring = synthesizeSpringLinearCss(values.springStiffness, values.springDamping, 36);
+  const embeddedSpring = valuesOrState?.synthesizedSpring;
+  const canReuseEmbedded = embeddedSpring
+    && embeddedSpring.stiffness === values.springStiffness
+    && embeddedSpring.damping === values.springDamping
+    && typeof embeddedSpring.durationMs === 'number'
+    && typeof embeddedSpring.linearEasing === 'string'
+    && typeof embeddedSpring.cssShorthand === 'string';
+  const spring = precomputedSpring
+    || (canReuseEmbedded ? embeddedSpring : synthesizeSpringLinearCss(values.springStiffness, values.springDamping, 36));
   const resolvedHdrEnabled = typeof hdrEnabled === 'boolean'
     ? hdrEnabled
     : (typeof valuesOrState?.hdr?.enabled === 'boolean' ? valuesOrState.hdr.enabled : true);
@@ -529,6 +537,79 @@ export function formatStudioCssPatch(valuesOrState, { hdrEnabled } = {}) {
   lines.push(`  --md-studio-hdr-boost: ${resolvedHdrEnabled ? formatParamValue('hdrBoost', values.hdrBoost) : '0%'};`);
   lines.push('}');
   return lines.join('\n');
+}
+
+/**
+ * Synchronize ARIA toggle state according to the element's semantic role.
+ * Elements with `role="switch"` use `aria-checked` (and never `aria-pressed`),
+ * while toggle buttons use `aria-pressed`.
+ *
+ * @param {Element|null|undefined} el
+ * @param {boolean} nextState
+ * @returns {boolean}
+ */
+export function syncAriaToggleState(el, nextState, { role } = {}) {
+  const checked = Boolean(nextState);
+  if (!el || typeof el.setAttribute !== 'function') return checked;
+  const resolvedRole = role ?? (typeof el.getAttribute === 'function' ? el.getAttribute('role') : null);
+  if (resolvedRole === 'switch' || resolvedRole === 'checkbox' || resolvedRole === 'menuitemcheckbox' || resolvedRole === 'radio') {
+    el.setAttribute('aria-checked', String(checked));
+    if (typeof el.removeAttribute === 'function') {
+      el.removeAttribute('aria-pressed');
+    }
+  } else {
+    el.setAttribute('aria-pressed', String(checked));
+  }
+  return checked;
+}
+
+/**
+ * Create a polite `role="status"` live-region announcer with optional debouncing
+ * to prevent screen reader announcement flooding during rapid input changes.
+ *
+ * @param {Element|null|undefined} regionEl
+ * @param {{ debounceMs?: number }} [opts]
+ */
+export function createPoliteAnnouncer(regionEl, { debounceMs = 0 } = {}) {
+  let timer = null;
+  let destroyed = false;
+
+  function write(message) {
+    if (destroyed || !regionEl) return;
+    const text = String(message ?? '');
+    if (regionEl.textContent === text && text !== '') {
+      regionEl.textContent = '';
+    }
+    regionEl.textContent = text;
+  }
+
+  return {
+    announce(message, { immediate = false } = {}) {
+      if (destroyed || !regionEl) return;
+      clearTimeout(timer);
+      timer = null;
+      if (immediate || debounceMs <= 0) {
+        write(message);
+        return;
+      }
+      timer = setTimeout(() => {
+        timer = null;
+        write(message);
+      }, debounceMs);
+    },
+    clear() {
+      clearTimeout(timer);
+      timer = null;
+      if (!destroyed && regionEl) {
+        regionEl.textContent = '';
+      }
+    },
+    destroy() {
+      destroyed = true;
+      clearTimeout(timer);
+      timer = null;
+    },
+  };
 }
 
 /**
@@ -676,11 +757,23 @@ export function initPersonalStudio({
   let lastRationale = ['All 11 studio tokens are at calibrated Personal Studio defaults.'];
   let destroyed = false;
   let wasPersonalProfile = !rootEl || rootEl.dataset?.studioProfile === 'personal-studio';
+  let lastSnapshot = null;
+  let lastSyncedStateKey = null;
+  let cachedScrubbers = [];
+  let cachedSplitHandles = [];
+  let persistTimer = null;
+  let persistDirty = false;
+  const PERSIST_DEBOUNCE_MS = 150;
   const cleanups = [];
   const statusCapsule = createStatusCapsule(statusPillEl);
 
   function getSynthesizedSpring() {
     return synthesizeSpringLinearCss(values.springStiffness, values.springDamping, 36);
+  }
+
+  function getStateSyncKey(hdrState) {
+    const profile = rootEl?.dataset?.studioProfile || 'dormant';
+    return `${profile}|${hdrState.enabled}|${hdrState.effective}|${hdrState.capable}|${hdrState.blockReason || ''}`;
   }
 
   function resolveHdrState() {
@@ -706,12 +799,11 @@ export function initPersonalStudio({
     };
   }
 
-  function buildTelemetrySnapshot(hdrState = resolveHdrState()) {
+  function buildTelemetrySnapshot(hdrState = resolveHdrState(), spring = getSynthesizedSpring()) {
     const humanModifiedKeys = PARAM_KEYS.filter((k) => sources[k] === 'human');
     const aiHarmonizedKeys = PARAM_KEYS.filter((k) => sources[k] === 'ai');
     const humanDeltas = computeHumanDeltas(values, sources);
     const inferredIntent = inferHumanIntent({ values, sources });
-    const spring = getSynthesizedSpring();
 
     return {
       profile: rootEl?.dataset?.studioProfile || 'dormant',
@@ -728,6 +820,7 @@ export function initPersonalStudio({
         damping: values.springDamping,
         durationMs: spring.durationMs,
         peakOvershoot: spring.peakOvershoot,
+        linearEasing: spring.linearEasing,
         cssShorthand: spring.cssShorthand,
       },
       updatedAt: new Date().toISOString(),
@@ -807,17 +900,14 @@ export function initPersonalStudio({
     }
 
     if (toggleBtnEl) {
-      toggleBtnEl.setAttribute('aria-checked', String(hdrState.enabled));
+      syncAriaToggleState(toggleBtnEl, hdrState.enabled, { role: 'switch' });
     }
   }
 
   function syncScrubbersDom() {
-    if (typeof document === 'undefined') return;
-    const scrubbers = document.querySelectorAll?.(scrubberSelector) || [];
-    for (const el of scrubbers) {
-      const key = el.dataset?.scrubberKey;
-      const spec = STUDIO_PARAM_SCHEMA[key];
-      if (!spec) continue;
+    if (!cachedScrubbers.length) return;
+    for (const entry of cachedScrubbers) {
+      const { el, key, spec, valNode } = entry;
       const val = values[key];
       const pct = ((val - spec.min) / (spec.max - spec.min)) * 100;
       const formatted = formatParamValue(key, val);
@@ -827,7 +917,6 @@ export function initPersonalStudio({
       el.setAttribute('aria-valuetext', formatted);
       el.dataset.scrubberSource = sources[key];
       el.style?.setProperty('--studio-scrubber-pct', `${pct.toFixed(2)}%`);
-      const valNode = el.querySelector('.studio-scrubber__val');
       if (valNode) {
         valNode.textContent = formatted;
       }
@@ -835,17 +924,21 @@ export function initPersonalStudio({
   }
 
   function syncSplitHandlesDom(isPersonal) {
-    if (typeof document === 'undefined') return;
-    const handles = document.querySelectorAll?.('.studio-split-handle') || [];
+    if (!cachedSplitHandles.length) return;
     const activeRatio = isPersonal ? values.splitRatio : STUDIO_PARAM_SCHEMA.splitRatio.default;
     const formatted = formatParamValue('splitRatio', activeRatio);
-    for (const handle of handles) {
+    for (const handle of cachedSplitHandles) {
       handle.setAttribute?.('aria-valuenow', String(activeRatio));
       handle.setAttribute?.('aria-valuetext', formatted);
     }
   }
 
-  function persistState() {
+  function persistStateNow() {
+    persistDirty = false;
+    if (persistTimer !== null) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
     if (!persistStorage || typeof localStorage === 'undefined') return;
     try {
       const hasCustom = PARAM_KEYS.some((k) => sources[k] !== 'default') || !hdrRequested;
@@ -859,21 +952,52 @@ export function initPersonalStudio({
     }
   }
 
-  function syncAll({ persist = true } = {}) {
+  function schedulePersist() {
+    if (!persistStorage || typeof localStorage === 'undefined') return;
+    persistDirty = true;
+    if (persistTimer !== null) {
+      clearTimeout(persistTimer);
+    }
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      if (!destroyed && persistDirty) {
+        persistStateNow();
+      }
+    }, PERSIST_DEBOUNCE_MS);
+  }
+
+  function flushPendingPersist() {
+    if (persistTimer !== null) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    if (persistDirty) {
+      persistStateNow();
+    }
+  }
+
+  function persistState({ defer = false } = {}) {
+    if (defer) {
+      schedulePersist();
+    } else {
+      persistStateNow();
+    }
+  }
+
+  function syncAll({ persist = true, deferPersist = false } = {}) {
     const hdrState = resolveHdrState();
-    const snapshot = buildTelemetrySnapshot(hdrState);
-    const spring = synthesizeSpringLinearCss(values.springStiffness, values.springDamping, 36);
+    const spring = getSynthesizedSpring();
+    const snapshot = buildTelemetrySnapshot(hdrState, spring);
     const isPersonal = !rootEl || rootEl.dataset?.studioProfile === 'personal-studio';
     syncCssVariables(spring, hdrState);
     syncHdrDom(hdrState);
     syncScrubbersDom();
-    syncSplitHandlesDom(isPersonal);
 
     if (telemetryEl) {
       telemetryEl.textContent = JSON.stringify(snapshot, null, 2);
     }
     if (cssOutputEl) {
-      cssOutputEl.textContent = formatStudioCssPatch(snapshot, { hdrEnabled: hdrState.enabled });
+      cssOutputEl.textContent = formatStudioCssPatch(snapshot, { hdrEnabled: hdrState.enabled, spring });
     }
     if (intentBadgeEl) {
       intentBadgeEl.textContent = snapshot.inferredIntent;
@@ -882,8 +1006,10 @@ export function initPersonalStudio({
       }
     }
     if (persist) {
-      persistState();
+      persistState({ defer: deferPersist });
     }
+    lastSnapshot = snapshot;
+    lastSyncedStateKey = getStateSyncKey(hdrState);
     onChange?.(snapshot);
     syncSplitHandlesDom(isPersonal);
     return snapshot;
@@ -902,17 +1028,27 @@ export function initPersonalStudio({
     return snap;
   }
 
-  function setParam(key, rawValue, { source = 'human', announce = true } = {}) {
+  function setParam(key, rawValue, { source = 'human', announce = true, deferPersist = false } = {}) {
     if (!Object.prototype.hasOwnProperty.call(STUDIO_PARAM_SCHEMA, key)) {
-      return buildTelemetrySnapshot();
+      return lastSnapshot || buildTelemetrySnapshot();
     }
     const nextVal = quantizeParam(key, rawValue);
+    const nextSource = source === 'human' || source === 'ai' ? source : 'default';
+    if (values[key] === nextVal && sources[key] === nextSource && lastSnapshot) {
+      const hdrState = resolveHdrState();
+      if (getStateSyncKey(hdrState) === lastSyncedStateKey) {
+        if (!deferPersist && persistDirty) {
+          flushPendingPersist();
+        }
+        return lastSnapshot;
+      }
+    }
     values[key] = nextVal;
-    sources[key] = source === 'human' || source === 'ai' ? source : 'default';
-    if (source === 'human') {
+    sources[key] = nextSource;
+    if (nextSource === 'human') {
       lastRationale = [`User tuned ${STUDIO_PARAM_SCHEMA[key].label} to ${formatParamValue(key, nextVal)}.`];
     }
-    const snap = syncAll();
+    const snap = syncAll({ deferPersist });
     if (announce && statusPillEl) {
       statusCapsule.notify(
         `${STUDIO_PARAM_SCHEMA[key].label}: ${formatParamValue(key, nextVal)} · ${snap.inferredIntent}`,
@@ -926,7 +1062,7 @@ export function initPersonalStudio({
     values = { ...result.values };
     sources = { ...result.sources };
     lastRationale = [...result.rationale];
-    const snap = syncAll();
+    const snap = syncAll({ deferPersist: false });
     if (announce && statusPillEl) {
       statusCapsule.notify(
         `Harmonized ${result.aiHarmonizedKeys.length} · ${snap.synthesizedSpring.durationMs}ms spring`,
@@ -941,7 +1077,7 @@ export function initPersonalStudio({
     sources = defaultSources();
     hdrRequested = true;
     lastRationale = ['All 11 studio tokens restored to Personal Studio defaults.'];
-    const snap = syncAll();
+    const snap = syncAll({ deferPersist: false });
     if (announce && statusPillEl) {
       statusCapsule.notify('Studio reset to 500ms expressive baseline', { immediate: true });
     }
@@ -1044,16 +1180,44 @@ export function initPersonalStudio({
   }
 
   function bindScrubbers() {
-    if (typeof document === 'undefined') return;
-    const scrubbers = document.querySelectorAll?.(scrubberSelector) || [];
+    if (typeof document === 'undefined') {
+      cachedScrubbers = [];
+      cachedSplitHandles = [];
+      return;
+    }
+    const scrubbers = Array.from(document.querySelectorAll?.(scrubberSelector) || []);
+    cachedSplitHandles = Array.from(document.querySelectorAll?.('.studio-split-handle') || []);
+    const nextCache = [];
+
     for (const el of scrubbers) {
-      if (el.dataset.studioScrubberBound === 'true') continue;
-      el.dataset.studioScrubberBound = 'true';
       const key = el.dataset?.scrubberKey;
       const spec = STUDIO_PARAM_SCHEMA[key];
       if (!spec) continue;
+      const valNode = el.querySelector?.('.studio-scrubber__val') || null;
+      nextCache.push({ el, key, spec, valNode });
+
+      if (el.dataset.studioScrubberBound === 'true') continue;
+      el.dataset.studioScrubberBound = 'true';
 
       let dragState = null;
+
+      const cancelDragFrame = () => {
+        if (dragState?.rafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(dragState.rafId);
+        }
+        if (dragState) {
+          dragState.rafId = null;
+        }
+      };
+
+      const flushPendingDrag = (deferPersist = true) => {
+        if (!dragState) return;
+        dragState.rafId = null;
+        if (dragState.pendingRawNext === null) return;
+        const rawNext = dragState.pendingRawNext;
+        dragState.pendingRawNext = null;
+        setParam(key, rawNext, { source: 'human', deferPersist });
+      };
 
       const onPointerDown = (e) => {
         if (e.button !== undefined && e.button !== 0) return;
@@ -1065,11 +1229,25 @@ export function initPersonalStudio({
           // Ignore synthetic pointer capture in unit tests.
         }
         const rect = el.getBoundingClientRect?.() || { width: 220 };
+        if (
+          typeof rect.left === 'number'
+          && Number.isFinite(rect.left)
+          && typeof rect.width === 'number'
+          && rect.width > 0
+          && typeof e.clientX === 'number'
+          && Number.isFinite(e.clientX)
+        ) {
+          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          const clickedVal = spec.min + ratio * (spec.max - spec.min);
+          setParam(key, clickedVal, { source: 'human', deferPersist: true });
+        }
         dragState = {
           pointerId: e.pointerId,
           startX: e.clientX,
           startVal: values[key],
           width: Math.max(80, rect.width || 220),
+          rafId: null,
+          pendingRawNext: null,
         };
         el.dataset.dragging = 'true';
       };
@@ -1080,13 +1258,23 @@ export function initPersonalStudio({
         const dx = e.clientX - dragState.startX;
         const span = spec.max - spec.min;
         const rawNext = dragState.startVal + (dx / dragState.width) * span * precision;
-        setParam(key, rawNext, { source: 'human' });
+        if (typeof requestAnimationFrame === 'function') {
+          dragState.pendingRawNext = rawNext;
+          if (!dragState.rafId) {
+            dragState.rafId = requestAnimationFrame(() => flushPendingDrag(true));
+          }
+        } else {
+          setParam(key, rawNext, { source: 'human', deferPersist: true });
+        }
       };
 
       const onPointerUp = () => {
         if (!dragState) return;
+        cancelDragFrame();
+        flushPendingDrag(false);
         dragState = null;
         delete el.dataset.dragging;
+        flushPendingPersist();
       };
 
       const onKeyDown = (e) => {
@@ -1128,15 +1316,36 @@ export function initPersonalStudio({
       el.addEventListener('wheel', onWheel, { passive: false });
 
       cleanups.push(() => {
+        cancelDragFrame();
+        dragState = null;
         el.removeEventListener('pointerdown', onPointerDown);
         el.removeEventListener('pointermove', onPointerMove);
         el.removeEventListener('pointerup', onPointerUp);
         el.removeEventListener('pointercancel', onPointerUp);
         el.removeEventListener('keydown', onKeyDown);
         el.removeEventListener('wheel', onWheel);
+        delete el.dataset.dragging;
         delete el.dataset.studioScrubberBound;
       });
     }
+
+    cachedScrubbers = nextCache;
+  }
+
+  function bindStepButtons() {
+    if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+    const onStepClick = (e) => {
+      const btn = e.target?.closest?.('[data-scrubber-step-key]');
+      if (!btn) return;
+      const key = btn.dataset?.scrubberStepKey;
+      const spec = STUDIO_PARAM_SCHEMA[key];
+      if (!spec) return;
+      const dir = Number(btn.dataset?.scrubberStepDir || 0);
+      if (!Number.isFinite(dir) || dir === 0) return;
+      setParam(key, values[key] + dir * spec.step, { source: 'human' });
+    };
+    document.addEventListener('click', onStepClick);
+    cleanups.push(() => document.removeEventListener?.('click', onStepClick));
   }
 
   function bindSpotlights() {
@@ -1343,10 +1552,15 @@ export function initPersonalStudio({
       }
     };
     win.addEventListener('storage', onStorage);
-    cleanups.push(() => win.removeEventListener?.('storage', onStorage));
+    win.addEventListener('pagehide', flushPendingPersist);
+    cleanups.push(() => {
+      win.removeEventListener?.('storage', onStorage);
+      win.removeEventListener?.('pagehide', flushPendingPersist);
+    });
   }
 
   bindScrubbers();
+  bindStepButtons();
   bindSpotlights();
   bindScrollFades();
   bindButtons();
@@ -1386,7 +1600,14 @@ export function initPersonalStudio({
     },
     destroy() {
       if (destroyed) return;
+      flushPendingPersist();
       destroyed = true;
+      if (persistTimer !== null) {
+        clearTimeout(persistTimer);
+        persistTimer = null;
+      }
+      cachedScrubbers = [];
+      cachedSplitHandles = [];
       statusCapsule.destroy();
       while (cleanups.length) {
         cleanups.pop()();

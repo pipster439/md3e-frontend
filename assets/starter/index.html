@@ -17,10 +17,10 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:FILL,GRAD,opsz,wght@0..1,-50..200,20..48,100..700&display=block">
 -->
 
-<!-- MD3E Design Tokens, Blur Layer, Multi-Seed Palettes, 35 Shapes, Motion Springs & Component Styles -->
+<!-- MD3E Design Tokens, Media-Gated Contrast Overrides, Blur Layer, 35 Shapes, Motion Springs & Component Styles -->
 <link rel="stylesheet" href="../tokens/md3e-tokens.css">
+<link rel="stylesheet" href="../tokens/md3e-contrast.css" id="md3e-contrast-css" media="(prefers-contrast: more)">
 <link rel="stylesheet" href="../tokens/md3e-blur.css">
-<link rel="stylesheet" href="../tokens/md3e-palettes.css">
 <link rel="stylesheet" href="../tokens/md3e-shapes.css">
 <link rel="stylesheet" href="../tokens/md3e-motion.css">
 <link rel="stylesheet" href="../components/md3e-components.css">
@@ -556,12 +556,57 @@
   .seed-swatch[data-seed="purple"] {
     background: var(--md-ref-palette-primary-40);
   }
+  .seed-swatch[data-seed="ocean"] {
+    background: var(--md-ref-palette-ocean-40);
+  }
+  .seed-swatch[data-seed="emerald"] {
+    background: var(--md-ref-palette-emerald-40);
+  }
+  .seed-swatch[data-seed="amber"] {
+    background: var(--md-ref-palette-amber-40);
+  }
+  .seed-swatch[data-seed="rose"] {
+    background: var(--md-ref-palette-rose-40);
+  }
+  .seed-swatch[data-seed="teal"] {
+    background: var(--md-ref-palette-teal-40);
+  }
   [data-theme="dark"] .seed-swatch[data-seed="purple"] {
     background: var(--md-ref-palette-primary-80);
+  }
+  [data-theme="dark"] .seed-swatch[data-seed="ocean"] {
+    background: var(--md-ref-palette-ocean-80);
+  }
+  [data-theme="dark"] .seed-swatch[data-seed="emerald"] {
+    background: var(--md-ref-palette-emerald-80);
+  }
+  [data-theme="dark"] .seed-swatch[data-seed="amber"] {
+    background: var(--md-ref-palette-amber-80);
+  }
+  [data-theme="dark"] .seed-swatch[data-seed="rose"] {
+    background: var(--md-ref-palette-rose-80);
+  }
+  [data-theme="dark"] .seed-swatch[data-seed="teal"] {
+    background: var(--md-ref-palette-teal-80);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) .seed-swatch[data-seed="purple"] {
       background: var(--md-ref-palette-primary-80);
+    }
+    :root:not([data-theme="light"]) .seed-swatch[data-seed="ocean"] {
+      background: var(--md-ref-palette-ocean-80);
+    }
+    :root:not([data-theme="light"]) .seed-swatch[data-seed="emerald"] {
+      background: var(--md-ref-palette-emerald-80);
+    }
+    :root:not([data-theme="light"]) .seed-swatch[data-seed="amber"] {
+      background: var(--md-ref-palette-amber-80);
+    }
+    :root:not([data-theme="light"]) .seed-swatch[data-seed="rose"] {
+      background: var(--md-ref-palette-rose-80);
+    }
+    :root:not([data-theme="light"]) .seed-swatch[data-seed="teal"] {
+      background: var(--md-ref-palette-teal-80);
     }
   }
 
@@ -1486,8 +1531,8 @@
       aria-label="Toggle navigation drawer"
       aria-expanded="false"
       aria-controls="nav-sheet"
-      aria-keyshortcuts="["
-      title="Toggle navigation ([)"
+      aria-keyshortcuts="Alt+["
+      title="Toggle navigation (Alt+[)"
     >
       <span class="material-symbols-outlined" id="nav-menu-icon" aria-hidden="true">menu</span>
     </button>
@@ -1502,7 +1547,7 @@
       <span class="material-symbols-outlined" aria-hidden="true">palette</span>
       <span id="variant-label">Vibrant</span>
     </button>
-    <button type="button" class="header-chip header-chip--desktop-only" id="btn-density-toggle" aria-label="Toggle compact density" aria-pressed="false">
+    <button type="button" class="header-chip header-chip--desktop-only" id="btn-density-toggle" aria-label="Standard density" aria-pressed="false">
       <span class="material-symbols-outlined" id="density-icon" aria-hidden="true">density_medium</span>
       <span id="density-label">Standard</span>
     </button>
@@ -1513,12 +1558,12 @@
       aria-label="Toggle token inspector"
       aria-expanded="false"
       aria-controls="inspector-sheet"
-      aria-keyshortcuts="]"
-      title="Token Inspector (])"
+      aria-keyshortcuts="Alt+]"
+      title="Token Inspector (Alt+])"
     >
       <span class="material-symbols-outlined" aria-hidden="true">tune</span>
       <span class="header-chip__label-secondary">Inspector</span>
-      <kbd class="kbd-hint" aria-hidden="true">]</kbd>
+      <kbd class="kbd-hint" aria-hidden="true">Alt+]</kbd>
     </button>
     <a class="header-chip" href="./desktop-bento.html" aria-label="Open Desktop Bento Studio">
       <span class="material-symbols-outlined" aria-hidden="true">dashboard</span>
@@ -1570,7 +1615,7 @@
 <div class="app-frame" id="app-frame">
   <!-- Persistent Expandable Navigation Rail (Dual-Spring 80px <-> 220px) -->
   <nav class="nav-rail" id="nav-rail" aria-label="Primary sections" data-rail-expanded="false">
-    <button type="button" class="nav-rail__compose" id="rail-compose-btn" aria-label="New action">
+    <button type="button" class="nav-rail__compose" id="rail-compose-btn" aria-label="Compose">
       <span class="material-symbols-outlined" aria-hidden="true">edit</span>
       <span class="nav-rail__compose-label">Compose</span>
     </button>
@@ -1612,8 +1657,8 @@
       </a>
     </div>
     <div class="nav-rail__footer">
-      <button type="button" class="nav-rail__collapse-btn" id="rail-collapse-btn" aria-label="Toggle navigation rail width" aria-controls="nav-rail" aria-expanded="false">
-        <kbd class="kbd-hint">[</kbd>
+      <button type="button" class="nav-rail__collapse-btn" id="rail-collapse-btn" aria-label="Collapse rail" aria-controls="nav-rail" aria-expanded="false" aria-keyshortcuts="Alt+[" title="Toggle navigation rail (Alt+[)">
+        <kbd class="kbd-hint" aria-hidden="true">Alt+[</kbd>
         <span class="nav-rail__label" id="rail-collapse-label">Collapse rail</span>
       </button>
     </div>
@@ -1688,7 +1733,7 @@
           <span class="control-cluster__title">Wallpaper / Image Dynamic Extraction (<code>QuantizerCelebi + Score + SPEC_2025</code>)</span>
           <div class="choice-row">
             <span class="copy-wrap">
-              <button type="button" class="md3e-btn md3e-btn--tonal md3e-btn--s" id="btn-copy-theme-css" command="--copy" commandfor="generated-theme-css" aria-label="Copy generated Material theme CSS">
+              <button type="button" class="md3e-btn md3e-btn--tonal md3e-btn--s" id="btn-copy-theme-css" command="--copy" commandfor="generated-theme-css" aria-label="Copy CSS — Material theme">
                 <span class="material-symbols-outlined" id="copy-theme-icon" aria-hidden="true">content_copy</span>
                 <span>Copy CSS</span>
               </button>
@@ -2478,7 +2523,7 @@
         <span class="material-symbols-outlined" aria-hidden="true">close</span>
       </button>
     </div>
-    <p class="inline-status">Live synchronized HTML state &amp; resolved color tokens. Press <kbd class="kbd-hint">]</kbd> to toggle.</p>
+    <p class="inline-status">Live synchronized HTML state &amp; resolved color tokens. Press <kbd class="kbd-hint">Alt+]</kbd> to toggle.</p>
     <dl class="inspector-list" id="inspector-attrs">
       <dt>Window Size Class</dt><dd id="insp-breakpoint">Compact</dd>
       <dt>data-theme</dt><dd id="insp-theme">system</dd>
@@ -2952,12 +2997,12 @@
       applyCustomSeedHex(activeCustomHex, { persist });
       return;
     }
-    clearDynamicSeed();
     const s = seed && PRESET_SEED_HEX[seed] ? seed : 'purple';
     if (s === 'purple') {
+      clearDynamicSeed();
       delete root.dataset.seed;
     } else {
-      root.dataset.seed = s;
+      applyDynamicSeed(PRESET_SEED_HEX[s], { specVersion: '2025', seedName: s });
     }
     syncPickerFromHex(PRESET_SEED_HEX[s]);
     document.querySelectorAll('[data-seed-choice]').forEach((b) => {
@@ -3280,8 +3325,13 @@
     showToast(`Downloaded md3e-theme-${getActiveSeedHex().slice(1).toLowerCase()}.css`);
   });
 
+  const contrastLink = document.getElementById('md3e-contrast-css');
+  contrastLink?.addEventListener('load', () => refreshSwatches());
   function applyContrast(lvl) {
     const c = lvl || '';
+    if (contrastLink) {
+      contrastLink.media = (c === 'medium' || c === 'high') ? 'all' : '(prefers-contrast: more)';
+    }
     if (!c) {
       delete root.dataset.contrast;
     } else {
@@ -3308,6 +3358,7 @@
       delete root.dataset.density;
     }
     topDensityBtn.setAttribute('aria-pressed', String(compact));
+    topDensityBtn.setAttribute('aria-label', compact ? 'Compact density' : 'Standard density');
     densityLabel.textContent = compact ? 'Compact' : 'Standard';
     densityIcon.textContent = compact ? 'density_small' : 'density_medium';
     document.querySelectorAll('[data-density-choice]').forEach((b) => {
@@ -3512,6 +3563,20 @@
     const navOpen = !navSheet.inert;
     const inspectorModalOpen = isModalViewport && !inspectorSheet.inert;
     const anyModal = navOpen || inspectorModalOpen;
+    if (navOpen) {
+      navSheet.setAttribute('role', 'dialog');
+      navSheet.setAttribute('aria-modal', 'true');
+    } else {
+      navSheet.removeAttribute('role');
+      navSheet.removeAttribute('aria-modal');
+    }
+    if (inspectorModalOpen) {
+      inspectorSheet.setAttribute('role', 'dialog');
+      inspectorSheet.setAttribute('aria-modal', 'true');
+    } else {
+      inspectorSheet.removeAttribute('role');
+      inspectorSheet.removeAttribute('aria-modal');
+    }
     appBar.inert = anyModal;
     mainEl.inert = anyModal;
     navRail.inert = anyModal;
@@ -3574,6 +3639,7 @@
       navMenuBtn.setAttribute('aria-expanded', String(railExpandedDesktop));
       navMenuIcon.textContent = railExpandedDesktop ? 'menu_open' : 'menu';
       railCollapseBtn?.setAttribute('aria-expanded', String(railExpandedDesktop));
+      railCollapseBtn?.setAttribute('aria-label', railExpandedDesktop ? 'Collapse rail' : 'Expand rail');
       if (railCollapseLabel) railCollapseLabel.textContent = railExpandedDesktop ? 'Collapse rail' : 'Expand rail';
       if (crossedBreakpoint || (crossedWideBreakpoint && !isWideDesktop)) {
         railSpring.jump(railExpandedDesktop ? 1 : 0);
@@ -4200,7 +4266,7 @@
     });
   });
 
-  // Global keyboard shortcuts ([ = rail/nav, ] = inspector, Escape = close topmost overlay)
+  // Global keyboard shortcuts (Alt+[ = rail/nav, Alt+] = inspector, Escape = close topmost overlay)
   document.addEventListener('keydown', (e) => {
     const target = e.composedPath()[0];
     const inEditable = target instanceof Element && target.matches(':read-write, select, input, textarea');
@@ -4224,11 +4290,11 @@
         return;
       }
     }
-    if (inEditable || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === '[' && window.innerWidth >= 840) {
+    if (inEditable || !e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.code === 'BracketLeft' && window.innerWidth >= 840) {
       e.preventDefault();
       toggleNavigationChrome();
-    } else if (e.key === ']') {
+    } else if (e.code === 'BracketRight') {
       e.preventDefault();
       setInspectorOpen(inspectorSheet.inert);
     }

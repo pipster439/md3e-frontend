@@ -63,6 +63,7 @@ Finding codes
     MD3E027  slider accent-color without appearance:none or fixed menu hit-trap (warning)
     MD3E028  unbalanced CSS braces { / }                         (error)
     MD3E029  complex-component hygiene (label bleed, dialog scroll/ARIA, widget state) (warning)
+    MD3E030  aria-label omits visible control text (WCAG 2.5.3 Label in Name / F96) (error)
     MD3E101  [desktop-bento] 1px border or rectangular box-shadow (custom)
     MD3E102  [desktop-bento] <4 surface-container nesting tiers   (custom)
     MD3E103  [desktop-bento] missing concentric 28px/16px radii   (custom)
@@ -75,6 +76,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import html as html_lib
 import json
 import pathlib
 import re
@@ -3225,6 +3227,29 @@ class Checker:
                     "Add `aria-label` (or a visually hidden span) to the interactive control.",
                     self.path, ctrl_line, lines[ctrl_line - 1] if ctrl_line - 1 < len(lines) else "",
                 )
+            # Check WCAG 2.5.3 Label in Name (Failure F96): aria-label must contain visible text label (MD3E030)
+            aria_label_m = re.search(
+                r"""\baria-label\s*=\s*(?:"([^"]*)"|'([^']*)')""",
+                attrs,
+                re.I,
+            )
+            if aria_label_m is not None:
+                aria_label_val = aria_label_m.group(1) if aria_label_m.group(1) is not None else aria_label_m.group(2)
+                inner_visible = re.sub(
+                    r"""<([a-z][a-z0-9:-]*)\b[^>]*\baria-hidden\s*=\s*(?:["']true["']|\{true\})[^>]*>[\s\S]*?</\1>""",
+                    " ",
+                    inner_no_icons,
+                    flags=re.I,
+                )
+                visible_text = re.sub(r"\s+", " ", html_lib.unescape(re.sub(r"<[^>]+>", " ", inner_visible))).strip()
+                norm_aria = re.sub(r"\s+", " ", html_lib.unescape(aria_label_val)).strip()
+                if visible_text and norm_aria and visible_text.lower() not in norm_aria.lower():
+                    self.add(
+                        "MD3E030", "error",
+                        f"Control `aria-label` ({norm_aria!r}) omits visible label text ({visible_text!r}) — WCAG 2.5.3 Label in Name (Failure F96).",
+                        "Remove the redundant `aria-label` or rewrite it to start with the visible label text.",
+                        self.path, ctrl_line, lines[ctrl_line - 1] if ctrl_line - 1 < len(lines) else "",
+                    )
             if not (has_ctrl_label or has_visible_text or has_img_alt or has_svg_title):
                 continue
             for icon_m in icon_matches:
