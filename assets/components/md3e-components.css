@@ -1514,7 +1514,9 @@
  * ========================================================================== */
 
 .md3e-loading-indicator.is-paused .md3e-loading-indicator__svg,
-.md3e-loading-indicator.is-paused .md3e-loading-indicator__path {
+.md3e-loading-indicator.is-paused .md3e-loading-indicator__path,
+[data-animations-paused="true"] .md3e-loading-indicator__svg,
+[data-animations-paused="true"] .md3e-loading-indicator__path {
   animation-play-state: paused;
 }
 
@@ -2399,7 +2401,8 @@ dialog::backdrop,
   .md3e-select__trigger,
   .md3e-select__listbox,
   .md3e-select__option,
-  .md3e-select__check {
+  .md3e-select__check,
+  .md3e-base-select::picker-icon {
     transition: none;
   }
 }

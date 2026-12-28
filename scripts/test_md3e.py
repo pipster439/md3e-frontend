@@ -3248,6 +3248,185 @@ console.log(JSON.stringify({ postStopCalls, pressedAfterKeyboardClick, remaining
         self.assertRegex(button_css, r"\.btn-group__item:focus-visible\s*\{[^}]*z-index:\s*2;")
         self.assertRegex(button_css, r"\.squeeze-btn:focus-visible\s*\{[^}]*z-index:\s*2;")
 
+    def test_continuous_animation_runtime_hardening(self) -> None:
+        # 1. Wavy progress metrics caching and IntersectionObserver gating in both starters
+        index_html = STARTER_HTML.read_text(encoding="utf-8")
+        bento_html = BENTO_HTML.read_text(encoding="utf-8")
+
+        def extract_js_body(src: str, start_marker: str, end_marker: str) -> str:
+            start = src.index(start_marker)
+            end = src.index(end_marker, start)
+            return src[start:end]
+
+        draw_wavy_body = extract_js_body(index_html, "const drawWavy = (dt = 1 / 60) => {", "const tickWavy = (ts) => {")
+        tick_wavy_index = extract_js_body(index_html, "const tickWavy = (ts) => {", "const setWavyPct = (next) => {")
+        draw_bento_body = extract_js_body(bento_html, "function drawBentoWavy(dt = 1 / 60) {", "function tickWavy(ts) {")
+        tick_wavy_bento = extract_js_body(bento_html, "function tickWavy(ts) {", "function setRolloutPct(next) {")
+
+        for label, body in (
+            ("index.html drawWavy", draw_wavy_body),
+            ("index.html tickWavy", tick_wavy_index),
+            ("desktop-bento.html drawBentoWavy", draw_bento_body),
+            ("desktop-bento.html tickWavy", tick_wavy_bento),
+        ):
+            for forbidden in ("clientWidth", "getComputedStyle", "offsetParent"):
+                self.assertNotIn(forbidden, body, f"{label} must not read {forbidden} per frame")
+
+        self.assertIn("IntersectionObserver", index_html)
+        self.assertIn("observe(wavyLab)", index_html)
+        self.assertIn("rmQuery.addEventListener('change'", index_html)
+        self.assertIn("IntersectionObserver", bento_html)
+        self.assertIn("observe(canvasHost)", bento_html)
+
+        # 2. Global pause contract and static prefers-reduced-motion fallbacks
+        progress_css = (ROOT_DIR / "assets" / "components" / "progress.css").read_text(encoding="utf-8")
+        shapes_css = (ROOT_DIR / "assets" / "tokens" / "md3e-shapes.css").read_text(encoding="utf-8")
+        select_css = (ROOT_DIR / "assets" / "components" / "select.css").read_text(encoding="utf-8")
+        components_css = COMPONENTS_CSS.read_text(encoding="utf-8")
+
+        for label, css_text in (
+            ("progress.css", progress_css),
+            ("md3e-shapes.css", shapes_css),
+            ("md3e-components.css", components_css),
+        ):
+            self.assertIn('[data-animations-paused="true"] .md3e-loading-indicator__svg', css_text, label)
+            self.assertIn('[data-animations-paused="true"] .md3e-loading-indicator__path', css_text, label)
+
+        self.assertNotIn("md3e-loader-reduced-pulse", shapes_css)
+        rm_shapes = shapes_css[shapes_css.index("@media (prefers-reduced-motion: reduce)"):]
+        self.assertIn("animation: none;", rm_shapes)
+        self.assertIn("opacity: 1;", rm_shapes)
+
+        rm_select = select_css[select_css.index("@media (prefers-reduced-motion: reduce)"):]
+        self.assertIn(".md3e-base-select::picker-icon", rm_select)
+        self.assertIn(".md3e-base-select::picker-icon", components_css)
+
+        self.assertNotIn("*:not(.md3e-loading-indicator__svg)", bento_html)
+        self.assertIn("data-animations-paused", bento_html)
+        self.assertIn("Resume telemetry", bento_html)
+        self.assertIn("Pause telemetry", bento_html)
+
+        # 3. Canonical shape anchoring, Morph pair caching, and freeze-depth cap in md3e-morph.js
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not installed")
+
+        js_driver = r"""
+let simNow = 0;
+const rafQueue = [];
+globalThis.requestAnimationFrame = (cb) => { rafQueue.push(cb); return rafQueue.length; };
+globalThis.cancelAnimationFrame = () => {};
+
+const { createShapeMorpher, LOADING_SEQUENCE } = await import('./assets/tokens/md3e-morph.js');
+
+const advanceMs = (ms) => {
+  const dt = 1000 / 60;
+  const end = simNow + ms;
+  while (simNow + dt <= end + 0.001) {
+    simNow += dt;
+    const cbs = rafQueue.splice(0, rafQueue.length);
+    for (const cb of cbs) cb(simNow);
+  }
+};
+
+// 3a. 60 LOADING_SEQUENCE ticks at 650ms (stiffness: 200, damping: 0.6)
+let lastD = '';
+const pathEl = { setAttribute(k, v) { if (k === 'd') lastD = v; } };
+const seqMorpher = createShapeMorpher(pathEl, {
+  initialShape: LOADING_SEQUENCE[0],
+  scale: 0.84,
+  stiffness: 200,
+  damping: 0.6,
+});
+seqMorpher.morphTo(LOADING_SEQUENCE[0], { immediate: true });
+
+const firstCycleMorphs = new Map();
+let maxSeqCubics = 0;
+let maxSeqPathChars = 0;
+let cacheHitsAfterFirstCycle = 0;
+let postFirstCycleTicks = 0;
+
+for (let step = 1; step <= 60; step++) {
+  const idx = step % LOADING_SEQUENCE.length;
+  const prevIdx = (step - 1) % LOADING_SEQUENCE.length;
+  const pairKey = `${LOADING_SEQUENCE[prevIdx]}->${LOADING_SEQUENCE[idx]}`;
+  seqMorpher.morphTo(LOADING_SEQUENCE[idx]);
+  if (step <= LOADING_SEQUENCE.length) {
+    firstCycleMorphs.set(pairKey, seqMorpher.morph);
+  } else {
+    postFirstCycleTicks += 1;
+    if (firstCycleMorphs.get(pairKey) === seqMorpher.morph) {
+      cacheHitsAfterFirstCycle += 1;
+    }
+  }
+  advanceMs(650);
+  maxSeqCubics = Math.max(maxSeqCubics, seqMorpher.morph.morphMatch.length);
+  maxSeqPathChars = Math.max(maxSeqPathChars, lastD.length);
+}
+seqMorpher.destroy();
+
+// 3b. 40 rapid 150ms multi-shape retargets across 4 distinct shapes
+const rapidShapes = ['soft-burst', 'cookie-9-sided', 'pentagon', 'sunny'];
+let rapidD = '';
+const rapidEl = { setAttribute(k, v) { if (k === 'd') rapidD = v; } };
+const rapidMorpher = createShapeMorpher(rapidEl, {
+  initialShape: rapidShapes[0],
+  stiffness: 200,
+  damping: 0.6,
+});
+let maxRapid150Cubics = 0;
+let maxRapid150Chars = 0;
+for (let i = 1; i <= 40; i++) {
+  rapidMorpher.morphTo(rapidShapes[i % rapidShapes.length]);
+  advanceMs(150);
+  maxRapid150Cubics = Math.max(maxRapid150Cubics, rapidMorpher.morph.morphMatch.length);
+  maxRapid150Chars = Math.max(maxRapid150Chars, rapidD.length);
+}
+rapidMorpher.destroy();
+
+// 3c. 40 forced mid-flight retargets at progress ~= 0.5 across 4 distinct shapes
+let midD = '';
+const midEl = { setAttribute(k, v) { if (k === 'd') midD = v; } };
+const midMorpher = createShapeMorpher(midEl, {
+  initialShape: rapidShapes[0],
+  stiffness: 200,
+  damping: 0.6,
+});
+let maxMidFlightCubics = 0;
+for (let i = 1; i <= 40; i++) {
+  midMorpher.morphTo(rapidShapes[i % rapidShapes.length]);
+  // Advance until progress is near 0.5 (~90ms for k=200, z=0.6)
+  advanceMs(90);
+  maxMidFlightCubics = Math.max(maxMidFlightCubics, midMorpher.morph.morphMatch.length);
+}
+midMorpher.destroy();
+
+console.log(JSON.stringify({
+  maxSeqCubics,
+  maxSeqPathChars,
+  cacheHitsAfterFirstCycle,
+  postFirstCycleTicks,
+  maxRapid150Cubics,
+  maxRapid150Chars,
+  maxMidFlightCubics,
+}));
+"""
+        raw = subprocess.check_output(
+            [node_bin, "--input-type=module", "-e", js_driver],
+            cwd=str(ROOT_DIR),
+            text=True,
+        )
+        out = json.loads(raw)
+        self.assertLessEqual(out["maxSeqCubics"], 80, f"LOADING_SEQUENCE cubics grew unbounded: {out}")
+        self.assertLess(out["maxSeqPathChars"], 3000, f"LOADING_SEQUENCE path length grew unbounded: {out}")
+        self.assertEqual(
+            out["cacheHitsAfterFirstCycle"],
+            out["postFirstCycleTicks"],
+            f"Expected 100% Morph cache reuse after first cycle: {out}",
+        )
+        self.assertLessEqual(out["maxRapid150Cubics"], 160, f"Rapid 150ms retargets grew unbounded: {out}")
+        self.assertLessEqual(out["maxMidFlightCubics"], 160, f"Mid-flight retargets grew unbounded: {out}")
+
     def test_starter_css_splitting_and_on_demand_preset_seeds(self) -> None:
         index_html = STARTER_HTML.read_text(encoding="utf-8")
         bento_html = BENTO_HTML.read_text(encoding="utf-8")

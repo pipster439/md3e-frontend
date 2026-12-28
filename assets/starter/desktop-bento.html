@@ -1853,7 +1853,7 @@
       --md-bento-motion-modal-easing: linear;
       --md-bento-motion-modal: 0ms linear;
     }
-    *:not(.md3e-loading-indicator__svg),
+    *,
     *::before,
     *::after {
       transition-duration: 0ms !important;
@@ -2232,7 +2232,7 @@
             <button type="button" class="bento-toolbar-icon" aria-label="Inspect node" aria-pressed="true" data-toast-msg="Inspect mode">
               <span class="material-symbols-outlined" aria-hidden="true">query_stats</span>
             </button>
-            <button type="button" class="bento-toolbar-icon" aria-label="Pause telemetry" aria-pressed="false" data-toast-msg="Stream toggled">
+            <button type="button" class="bento-toolbar-icon" data-telemetry-pause-toggle aria-label="Pause telemetry" aria-pressed="false">
               <span class="material-symbols-outlined" aria-hidden="true">pause_circle</span>
             </button>
             <button type="button" class="bento-toolbar-icon" id="btn-bento-dock-toggle" aria-label="Dock toolbar to container" aria-pressed="false">
@@ -2690,20 +2690,74 @@
     showToast(`Mesh rebalanced (${heroMorphState.textContent})`);
   });
 
-  // Hero 2 Dual SVG + HiDPI Canvas Wavy Progress (dt-invariant, pauses ONLY when document.hidden === true)
+  // Hero 2 Dual SVG + HiDPI Canvas Wavy Progress (dt-invariant, cached metrics & visibility-gated)
   const svgHost = document.getElementById('bento-svg-wavy-host');
   const svgActive = document.getElementById('bento-svg-wavy-active');
   const svgTrack = document.getElementById('bento-svg-wavy-track');
   const canvasHost = document.getElementById('bento-canvas-wavy-host');
   const canvasEl = document.getElementById('bento-canvas-wavy-el');
+  const rolloutCard = canvasHost?.closest('.bento-card') || null;
   const rolloutKpi = document.getElementById('bento-rollout-kpi');
   const wavyBadge = document.getElementById('bento-wavy-badge');
+  const canvasCtx = canvasEl.getContext('2d');
+  const wavyCssH = 16;
 
   let pct = 72;
   let phase = 0;
   let ampScale = 1;
   let rafId = null;
   let lastWavyTs = null;
+  let cachedDpr = window.devicePixelRatio || 1;
+  let cachedCssW = 300;
+  let cachedPrimaryCol = '';
+  let cachedTrackCol = '';
+  let lastAmpAttr = null;
+  let isWavyVisible = !('IntersectionObserver' in window) || !canvasHost;
+  let animationsPaused = root.getAttribute('data-animations-paused') === 'true';
+
+  function syncCanvasMetrics() {
+    cachedDpr = window.devicePixelRatio || 1;
+    const measuredW = canvasEl.clientWidth || canvasHost?.clientWidth || cachedCssW || 300;
+    cachedCssW = Math.max(120, measuredW);
+    const targetW = Math.round(cachedCssW * cachedDpr);
+    const targetH = Math.round(wavyCssH * cachedDpr);
+    if (canvasEl.width !== targetW || canvasEl.height !== targetH) {
+      canvasEl.width = targetW;
+      canvasEl.height = targetH;
+    }
+  }
+
+  function syncWavyThemeColors() {
+    const cs = getComputedStyle(canvasEl);
+    cachedPrimaryCol = cs.getPropertyValue('--md-sys-color-primary').trim();
+    cachedTrackCol = cs.getPropertyValue('--md-sys-color-secondary-container').trim();
+  }
+
+  function stopWavyLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    lastWavyTs = null;
+  }
+
+  function canRunWavy() {
+    return document.hidden !== true
+      && !animationsPaused
+      && !rmQuery.matches
+      && isWavyVisible
+      && !(rolloutCard && rolloutCard.hidden);
+  }
+
+  function syncWavyPlayback() {
+    if (!canRunWavy()) {
+      stopWavyLoop();
+      return;
+    }
+    if (!rafId) {
+      tickWavy();
+    }
+  }
 
   const targetFactor = (v) => (v <= 2 || v >= 100 ? 0 : v >= 94 ? (100 - v) / 6 : 1);
 
@@ -2730,19 +2784,13 @@
     svgActive.setAttribute('d', buildWave(4, endX, 8, amp, 40, phase));
     const trkX = Math.min(296, endX + 6);
     svgTrack.setAttribute('d', trkX < 296 ? `M${trkX.toFixed(2)} 8 L296 8` : '');
-    svgHost.dataset.waveAmplitude = amp.toFixed(2);
 
-    const dpr = window.devicePixelRatio || 1;
-    const cssW = Math.max(120, canvasEl.clientWidth || 300);
-    const cssH = 16;
-    if (canvasEl.width !== Math.round(cssW * dpr) || canvasEl.height !== Math.round(cssH * dpr)) {
-      canvasEl.width = Math.round(cssW * dpr);
-      canvasEl.height = Math.round(cssH * dpr);
-    }
-    const ctx = canvasEl.getContext('2d');
-    const cs = getComputedStyle(canvasEl);
-    const pri = cs.getPropertyValue('--md-sys-color-primary').trim();
-    const trk = cs.getPropertyValue('--md-sys-color-secondary-container').trim();
+    const dpr = cachedDpr;
+    const cssW = cachedCssW;
+    const cssH = wavyCssH;
+    const ctx = canvasCtx;
+    const pri = cachedPrimaryCol;
+    const trk = cachedTrackCol;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
     const pad = 4;
@@ -2772,11 +2820,17 @@
     ctx.beginPath();
     ctx.arc(cssW - pad, midY, 2, 0, Math.PI * 2);
     ctx.fill();
-    canvasHost.dataset.waveAmplitude = amp.toFixed(2);
+
+    const ampAttr = amp.toFixed(2);
+    if (ampAttr !== lastAmpAttr) {
+      svgHost.dataset.waveAmplitude = ampAttr;
+      canvasHost.dataset.waveAmplitude = ampAttr;
+      lastAmpAttr = ampAttr;
+    }
   }
 
   function tickWavy(ts) {
-    if (document.hidden === true || !canvasHost || canvasHost.offsetParent === null) {
+    if (document.hidden === true || animationsPaused || !isWavyVisible || (rolloutCard && rolloutCard.hidden)) {
       rafId = null;
       lastWavyTs = null;
       return;
@@ -2788,7 +2842,7 @@
     if (hasTs) lastWavyTs = ts;
     drawBentoWavy(dt);
     const flat = ampScale <= 0.005 && targetFactor(pct) === 0;
-    if (!rmQuery.matches && !flat) {
+    if (!rmQuery.matches && !flat && canRunWavy()) {
       phase = (phase + dt * 8.4) % (Math.PI * 2);
       rafId = requestAnimationFrame(tickWavy);
     } else {
@@ -2807,47 +2861,82 @@
     svgHost.setAttribute('aria-valuenow', String(pct));
     canvasHost.setAttribute('aria-valuenow', String(pct));
     wavyBadge.textContent = pct >= 100 ? 'Complete (flat)' : 'Wavy active';
-    if (!rafId && document.hidden !== true && canvasHost.offsetParent !== null) tickWavy();
+    if (!rafId && canRunWavy()) tickWavy();
     else drawBentoWavy(1 / 60);
   }
 
   document.getElementById('btn-bento-complete').addEventListener('click', () => setRolloutPct(100));
   document.getElementById('btn-bento-reset-wave').addEventListener('click', () => setRolloutPct(72));
+  const pauseTelemetryBtn = document.querySelector('[data-telemetry-pause-toggle]');
+  if (pauseTelemetryBtn) {
+    const pauseTelemetryIcon = pauseTelemetryBtn.querySelector('.material-symbols-outlined');
+    pauseTelemetryBtn.addEventListener('click', () => {
+      animationsPaused = !animationsPaused;
+      if (animationsPaused) {
+        root.setAttribute('data-animations-paused', 'true');
+      } else {
+        root.removeAttribute('data-animations-paused');
+      }
+      pauseTelemetryBtn.setAttribute('aria-pressed', String(animationsPaused));
+      pauseTelemetryBtn.setAttribute('aria-label', animationsPaused ? 'Resume telemetry' : 'Pause telemetry');
+      if (pauseTelemetryIcon) {
+        pauseTelemetryIcon.textContent = animationsPaused ? 'play_circle' : 'pause_circle';
+      }
+      syncWavyPlayback();
+      showToast(animationsPaused ? 'Telemetry animations paused' : 'Telemetry animations resumed');
+    });
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden === true) {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      lastWavyTs = null;
-    } else if (!rafId && canvasHost && canvasHost.offsetParent !== null) {
-      tickWavy();
+      stopWavyLoop();
+    } else {
+      syncWavyPlayback();
     }
   });
+  if ('IntersectionObserver' in window && canvasHost) {
+    new IntersectionObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (!entry) return;
+      isWavyVisible = Boolean(entry.isIntersecting);
+      if (isWavyVisible) {
+        syncCanvasMetrics();
+        if (canRunWavy() && !rafId) tickWavy();
+        else drawBentoWavy(1 / 60);
+      } else {
+        stopWavyLoop();
+      }
+    }).observe(canvasHost);
+  }
   if ('MutationObserver' in window) {
     new MutationObserver(() => {
+      syncWavyThemeColors();
       if (!rafId) drawBentoWavy(1 / 60);
     }).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-seed', 'data-color-variant', 'data-contrast', 'style'] });
   }
   if ('ResizeObserver' in window && canvasHost) {
     new ResizeObserver(() => {
-      if (!rafId && canvasHost.offsetParent !== null) drawBentoWavy(1 / 60);
+      syncCanvasMetrics();
+      if (!rafId && isWavyVisible && !(rolloutCard && rolloutCard.hidden)) drawBentoWavy(1 / 60);
     }).observe(canvasHost);
   }
   rmQuery.addEventListener('change', () => {
     syncBaseReducedMotionTokens();
     syncPhysicsMotionFromStudio(getTunerApi()?.getState?.());
     if (rmQuery.matches) {
+      stopWavyLoop();
       bentoCards.forEach(clearCardStagger);
       drawBentoWavy(1 / 60);
-    } else if (document.hidden !== true && !rafId && canvasHost && canvasHost.offsetParent !== null) {
-      tickWavy();
+    } else {
+      syncWavyPlayback();
     }
   });
   window.addEventListener('resize', () => {
+    syncCanvasMetrics();
     if (!rafId) drawBentoWavy(1 / 60);
   });
-  if (document.hidden !== true && canvasHost && canvasHost.offsetParent !== null) tickWavy();
+  syncCanvasMetrics();
+  syncWavyThemeColors();
+  if (canRunWavy()) tickWavy();
   else drawBentoWavy(1 / 60);
 
   // Switches & Physical Sliding Segmented Pill Indicator (`md3e-spring.js`)
@@ -3091,9 +3180,10 @@
     } else {
       syncPillIndicator(false);
     }
-    if (canvasHost && canvasHost.offsetParent !== null && !rafId && document.hidden !== true) {
-      tickWavy();
+    if (rolloutCard && !rolloutCard.hidden) {
+      syncCanvasMetrics();
     }
+    syncWavyPlayback();
     (window.__MD3E_TUNER__ || studioApi)?.refreshBindings?.();
   }
 
