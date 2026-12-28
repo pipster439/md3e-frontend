@@ -1039,6 +1039,131 @@ class ImageExtractionAndDynamicJsTests(unittest.TestCase):
             self.assertEqual(payload["seed"], "#FF5722")
             self.assertEqual([c["hex"] for c in payload["extracted_candidates"]], hexes)
 
+    def test_stdlib_image_decoder_enforces_size_dimension_and_decompression_limits(self) -> None:
+        from unittest import mock
+
+        def make_png_chunk(ctype: bytes, data: bytes) -> bytes:
+            c = ctype + data
+            return struct.pack(">I", len(data)) + c + struct.pack(">I", zlib.crc32(c) & 0xFFFFFFFF)
+
+        def make_bmp(width: int, height: int, pixels: bytes, bpp: int = 24, pixel_offset: int = 54) -> bytes:
+            file_size = pixel_offset + len(pixels)
+            file_header = struct.pack("<2sIHHI", b"BM", file_size, 0, 0, pixel_offset)
+            dib_header = struct.pack("<IiiHHIIiiII", 40, width, height, 1, bpp, 0, len(pixels), 0, 0, 0, 0)
+            return file_header + dib_header + pixels
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = pathlib.Path(tmp)
+
+            # 1. Valid BMP and PPM P6 still decode cleanly
+            valid_bmp = tmp_dir / "valid.bmp"
+            # 1x1 BGR (blue=0x22, green=0x57, red=0xFF) + 1 byte row padding to 4 bytes
+            valid_bmp.write_bytes(make_bmp(1, 1, b"\x22\x57\xFF\x00"))
+            self.assertEqual(color_to_css._decode_image_rgba_stdlib(valid_bmp), b"\xFF\x57\x22\xFF")
+
+            valid_ppm = tmp_dir / "valid.ppm"
+            valid_ppm.write_bytes(b"P6 1 1 255\n\xFF\x57\x22")
+            self.assertEqual(color_to_css._decode_image_rgba_stdlib(valid_ppm), b"\xFF\x57\x22\xFF")
+
+            # 2. Oversized PPM header (10,000,000 x 10,000,000)
+            oversized_ppm = tmp_dir / "oversized.ppm"
+            oversized_ppm.write_bytes(b"P6 10000000 10000000 255\n")
+            with self.assertRaisesRegex(ValueError, "exceed maximum allowed"):
+                color_to_css._decode_image_rgba_stdlib(oversized_ppm)
+
+            # 3. Oversized BMP header (10,000,000 x 10,000,000) and zero/negative dimensions
+            oversized_bmp = tmp_dir / "oversized.bmp"
+            oversized_bmp.write_bytes(make_bmp(10_000_000, 10_000_000, b""))
+            with self.assertRaisesRegex(ValueError, "exceed maximum allowed"):
+                color_to_css._decode_image_rgba_stdlib(oversized_bmp)
+
+            neg_width_bmp = tmp_dir / "neg-width.bmp"
+            neg_width_bmp.write_bytes(make_bmp(-4, 4, b"\x00" * 64))
+            with self.assertRaisesRegex(ValueError, "Invalid image dimensions"):
+                color_to_css._decode_image_rgba_stdlib(neg_width_bmp)
+
+            zero_height_bmp = tmp_dir / "zero-height.bmp"
+            zero_height_bmp.write_bytes(make_bmp(4, 0, b""))
+            with self.assertRaisesRegex(ValueError, "Invalid image dimensions"):
+                color_to_css._decode_image_rgba_stdlib(zero_height_bmp)
+
+            # 4. Oversized PNG headers (exceeding MAX_IMAGE_DIMENSION and MAX_IMAGE_PIXELS)
+            oversized_png = tmp_dir / "oversized.png"
+            ihdr_huge = struct.pack(">IIBBBBB", 10_000_000, 10_000_000, 8, 6, 0, 0, 0)
+            oversized_png.write_bytes(
+                b"\x89PNG\r\n\x1a\n" + make_png_chunk(b"IHDR", ihdr_huge) + make_png_chunk(b"IEND", b"")
+            )
+            with self.assertRaisesRegex(ValueError, "exceed maximum allowed dimension"):
+                color_to_css._decode_image_rgba_stdlib(oversized_png)
+
+            too_many_pixels_png = tmp_dir / "too-many-pixels.png"
+            ihdr_pixels = struct.pack(">IIBBBBB", 6000, 6000, 8, 6, 0, 0, 0)
+            too_many_pixels_png.write_bytes(
+                b"\x89PNG\r\n\x1a\n" + make_png_chunk(b"IHDR", ihdr_pixels) + make_png_chunk(b"IEND", b"")
+            )
+            with self.assertRaisesRegex(ValueError, "pixel count"):
+                color_to_css._decode_image_rgba_stdlib(too_many_pixels_png)
+
+            zero_png = tmp_dir / "zero.png"
+            ihdr_zero = struct.pack(">IIBBBBB", 0, 10, 8, 6, 0, 0, 0)
+            zero_png.write_bytes(
+                b"\x89PNG\r\n\x1a\n" + make_png_chunk(b"IHDR", ihdr_zero) + make_png_chunk(b"IEND", b"")
+            )
+            with self.assertRaisesRegex(ValueError, "Invalid image dimensions"):
+                color_to_css._decode_image_rgba_stdlib(zero_png)
+
+            # 5. Oversized file size rejected before decoding
+            with mock.patch.object(color_to_css, "MAX_IMAGE_BYTES", 32):
+                with self.assertRaisesRegex(ValueError, "file size"):
+                    color_to_css._decode_image_rgba_stdlib(valid_bmp)
+
+            # 6. Truncated pixel buffers in BMP, PPM, and PNG (plus truncated chunk & missing IHDR)
+            trunc_bmp = tmp_dir / "trunc.bmp"
+            trunc_bmp.write_bytes(make_bmp(4, 4, b"\x00" * 4))
+            with self.assertRaisesRegex(ValueError, "Truncated BMP"):
+                color_to_css._decode_image_rgba_stdlib(trunc_bmp)
+
+            trunc_ppm = tmp_dir / "trunc.ppm"
+            trunc_ppm.write_bytes(b"P6 4 4 255\n\x00\x01\x02")
+            with self.assertRaisesRegex(ValueError, "Truncated PPM"):
+                color_to_css._decode_image_rgba_stdlib(trunc_ppm)
+
+            trunc_chunk_png = tmp_dir / "trunc-chunk.png"
+            trunc_chunk_png.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I4s", 1024, b"IHDR") + b"\x00" * 13)
+            with self.assertRaisesRegex(ValueError, "Truncated PNG chunk"):
+                color_to_css._decode_image_rgba_stdlib(trunc_chunk_png)
+
+            missing_ihdr_png = tmp_dir / "no-ihdr.png"
+            missing_ihdr_png.write_bytes(
+                b"\x89PNG\r\n\x1a\n" + make_png_chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00\x00"))
+            )
+            with self.assertRaisesRegex(ValueError, "missing IHDR"):
+                color_to_css._decode_image_rgba_stdlib(missing_ihdr_png)
+
+            short_png = tmp_dir / "short.png"
+            ihdr_2x2 = struct.pack(">IIBBBBB", 2, 2, 8, 6, 0, 0, 0)
+            short_png.write_bytes(
+                b"\x89PNG\r\n\x1a\n"
+                + make_png_chunk(b"IHDR", ihdr_2x2)
+                + make_png_chunk(b"IDAT", zlib.compress(b"\x00" * 5))
+                + make_png_chunk(b"IEND", b"")
+            )
+            with self.assertRaisesRegex(ValueError, "payload size mismatch"):
+                color_to_css._decode_image_rgba_stdlib(short_png)
+
+            # 7. PNG IDAT decompression bomb (1x1 header with 10 MiB compressed payload)
+            bomb_png = tmp_dir / "bomb.png"
+            ihdr_1x1 = struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)
+            bomb_idat = zlib.compress(b"\x00" * (10 * 1024 * 1024), level=9)
+            bomb_png.write_bytes(
+                b"\x89PNG\r\n\x1a\n"
+                + make_png_chunk(b"IHDR", ihdr_1x1)
+                + make_png_chunk(b"IDAT", bomb_idat)
+                + make_png_chunk(b"IEND", b"")
+            )
+            with self.assertRaisesRegex(ValueError, "exceeds expected size"):
+                color_to_css._decode_image_rgba_stdlib(bomb_png)
+
     def test_js_dynamic_color_matches_python_bit_for_bit(self) -> None:
         node_bin = shutil.which("node")
         if not node_bin:

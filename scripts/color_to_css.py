@@ -776,12 +776,44 @@ def extract_seeds_from_rgba(
     return score_colors(quantized, desired=desired)
 
 
+MAX_IMAGE_BYTES = 32 * 1024 * 1024  # 32 MiB
+MAX_IMAGE_DIMENSION = 16_384
+MAX_IMAGE_PIXELS = 25_000_000
+
+
+def _validate_image_dimensions(width: int, height: int, image_path: pathlib.Path) -> None:
+    """Validate decoded image dimensions before allocating pixel buffers."""
+    if width <= 0 or height <= 0:
+        raise ValueError(f"Invalid image dimensions {width}x{height} in {image_path}")
+    if width > MAX_IMAGE_DIMENSION or height > MAX_IMAGE_DIMENSION:
+        raise ValueError(
+            f"Image dimensions {width}x{height} exceed maximum allowed dimension "
+            f"({MAX_IMAGE_DIMENSION}) in {image_path}"
+        )
+    if width * height > MAX_IMAGE_PIXELS:
+        raise ValueError(
+            f"Image pixel count {width * height} exceeds maximum allowed "
+            f"({MAX_IMAGE_PIXELS}) in {image_path}"
+        )
+
+
 def _decode_image_rgba_stdlib(image_path: pathlib.Path, max_dimension: int = 128) -> bytes:
     """Pure-stdlib RGBA decoder (PNG / BMP / PPM) with nearest/box downscale when Pillow is absent."""
     import struct
     import zlib
 
-    raw = image_path.read_bytes()
+    file_size = image_path.stat().st_size
+    if file_size > MAX_IMAGE_BYTES:
+        raise ValueError(
+            f"Image file size {file_size} bytes exceeds maximum allowed ({MAX_IMAGE_BYTES} bytes) for {image_path}"
+        )
+    with image_path.open("rb") as fh:
+        raw = fh.read(MAX_IMAGE_BYTES + 1)
+    if len(raw) > MAX_IMAGE_BYTES:
+        raise ValueError(
+            f"Image file size exceeds maximum allowed ({MAX_IMAGE_BYTES} bytes) for {image_path}"
+        )
+
     width = height = 0
     rgba = bytearray()
 
@@ -789,28 +821,65 @@ def _decode_image_rgba_stdlib(image_path: pathlib.Path, max_dimension: int = 128
         pos = 8
         idat_chunks: list[bytes] = []
         bit_depth = color_type = 0
+        has_ihdr = False
         plte = b""
         while pos + 8 <= len(raw):
             length, chunk_type = struct.unpack(">I4s", raw[pos:pos + 8])
-            data = raw[pos + 8:pos + 8 + length]
-            pos += 12 + length
+            chunk_end = pos + 8 + length
+            if chunk_end + 4 > len(raw):
+                raise ValueError(f"Truncated PNG chunk {chunk_type!r} in {image_path}")
+            data = raw[pos + 8:chunk_end]
+            pos = chunk_end + 4
             if chunk_type == b"IHDR":
+                if len(data) != 13:
+                    raise ValueError(f"Invalid PNG IHDR chunk length {len(data)} in {image_path}")
                 width, height, bit_depth, color_type, comp, filt, interlace = struct.unpack(">IIBBBBB", data)
+                _validate_image_dimensions(width, height, image_path)
                 if bit_depth != 8 or comp != 0 or filt != 0 or interlace != 0:
                     raise ValueError(f"Unsupported PNG encoding in {image_path}; install Pillow for interlaced/16-bit PNGs")
+                has_ihdr = True
             elif chunk_type == b"PLTE":
                 plte = data
             elif chunk_type == b"IDAT":
+                if not has_ihdr:
+                    raise ValueError(f"PNG missing IHDR chunk before IDAT in {image_path}")
                 idat_chunks.append(data)
             elif chunk_type == b"IEND":
                 break
+
+        if not has_ihdr:
+            raise ValueError(f"PNG missing IHDR chunk in {image_path}")
 
         bpp_map = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
         if color_type not in bpp_map:
             raise ValueError(f"Unsupported PNG colour type {color_type}")
         bpp = bpp_map[color_type]
         stride = width * bpp
-        decompressed = zlib.decompress(b"".join(idat_chunks))
+        expected_bytes = height * (stride + 1)
+
+        decompressor = zlib.decompressobj()
+        decompressed_parts: list[bytes] = []
+        decompressed_len = 0
+        try:
+            for chunk in idat_chunks:
+                limit = (expected_bytes - decompressed_len) + 1
+                part = decompressor.decompress(chunk, limit)
+                decompressed_parts.append(part)
+                decompressed_len += len(part)
+                if decompressed_len > expected_bytes or decompressor.unconsumed_tail:
+                    raise ValueError(
+                        f"PNG decompressed payload exceeds expected size ({expected_bytes} bytes) in {image_path}"
+                    )
+            if not decompressor.eof:
+                raise ValueError(f"Truncated or corrupt PNG zlib stream in {image_path}")
+        except zlib.error as exc:
+            raise ValueError(f"Corrupt PNG zlib stream in {image_path}: {exc}") from exc
+
+        if decompressed_len != expected_bytes:
+            raise ValueError(
+                f"PNG decompressed payload size mismatch ({decompressed_len} != {expected_bytes}) in {image_path}"
+            )
+        decompressed = b"".join(decompressed_parts)
         prev_row = bytearray(stride)
         rgba = bytearray(width * height * 4)
 
@@ -851,6 +920,8 @@ def _decode_image_rgba_stdlib(image_path: pathlib.Path, max_dimension: int = 128
                     rgba[out_off + 3] = 255
                 elif color_type == 3:
                     idx = row[px_off] * 3
+                    if idx + 3 > len(plte):
+                        raise ValueError(f"PNG palette index out of range in {image_path}")
                     rgba[out_off:out_off + 3] = plte[idx:idx + 3]
                     rgba[out_off + 3] = 255
                 elif color_type == 4:
@@ -863,14 +934,17 @@ def _decode_image_rgba_stdlib(image_path: pathlib.Path, max_dimension: int = 128
                     rgba[out_off + 3] = 255
     elif raw[:2] == b"BM" and len(raw) >= 54:
         pixel_offset = struct.unpack_from("<I", raw, 10)[0]
-        width, raw_h = struct.unpack_from("<Ii", raw, 18)
+        width, raw_h = struct.unpack_from("<ii", raw, 18)
         bpp = struct.unpack_from("<H", raw, 28)[0]
         if bpp not in (24, 32):
             raise ValueError(f"Unsupported BMP bpp {bpp}; install Pillow")
         top_down = raw_h < 0
         height = abs(raw_h)
+        _validate_image_dimensions(width, height, image_path)
         step = bpp // 8
         row_size = ((width * step + 3) // 4) * 4
+        if pixel_offset + height * row_size > len(raw):
+            raise ValueError(f"Truncated BMP pixel data in {image_path}")
         rgba = bytearray(width * height * 4)
         for y in range(height):
             src_y = y if top_down else (height - 1 - y)
@@ -889,9 +963,12 @@ def _decode_image_rgba_stdlib(image_path: pathlib.Path, max_dimension: int = 128
         if not tokens:
             raise ValueError("Invalid PPM P6 header")
         width, height, maxval = int(tokens.group(1)), int(tokens.group(2)), int(tokens.group(3))
+        _validate_image_dimensions(width, height, image_path)
         if maxval != 255:
             raise ValueError("Only 8-bit PPM supported without Pillow")
         body = raw[tokens.end():]
+        if len(body) < width * height * 3:
+            raise ValueError(f"Truncated PPM P6 pixel data in {image_path}")
         rgba = bytearray(width * height * 4)
         for i in range(width * height):
             s = i * 3
