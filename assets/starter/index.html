@@ -2694,15 +2694,19 @@
     return '#' + m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0').toUpperCase()).join('');
   }
 
-  function resolveTokenHex(varName) {
-    const probe = document.createElement('span');
-    probe.style.position = 'fixed';
-    probe.style.visibility = 'hidden';
-    probe.style.backgroundColor = `var(${varName})`;
-    document.body.appendChild(probe);
-    const hex = rgbToHex(getComputedStyle(probe).backgroundColor);
-    probe.remove();
-    return hex;
+  function normalizeCssColorToHex(raw) {
+    const val = String(raw || '').trim();
+    if (!val) return '';
+    if (/^#[0-9a-fA-F]{6}$/.test(val)) return val.toUpperCase();
+    if (/^#[0-9a-fA-F]{3}$/.test(val)) {
+      return '#' + val.slice(1).split('').map((c) => c + c).join('').toUpperCase();
+    }
+    if (/^rgba?\(/i.test(val)) return rgbToHex(val);
+    return val;
+  }
+
+  function resolveTokenHex(varName, rootStyles = getComputedStyle(root)) {
+    return normalizeCssColorToHex(rootStyles.getPropertyValue(varName));
   }
 
   function getBreakpointLabel() {
@@ -2741,11 +2745,12 @@
     });
   }
 
-  function refreshSwatches() {
+  function refreshSwatches({ updateExport = true } = {}) {
+    const rootStyles = getComputedStyle(root);
     document.querySelectorAll('[data-swatch-var]').forEach((el) => {
       const hexEl = el.querySelector('.swatch-tile__hex');
       if (hexEl) {
-        hexEl.textContent = resolveTokenHex(el.dataset.swatchVar);
+        hexEl.textContent = resolveTokenHex(el.dataset.swatchVar, rootStyles);
       }
     });
     // Update Live Token Inspector
@@ -2759,13 +2764,13 @@
     document.getElementById('insp-density').textContent = root.dataset.density || 'standard';
     document.getElementById('insp-motion').textContent = `${root.dataset.motionScheme || 'expressive'} / ${root.dataset.motionDriver || 'linear'}`;
 
-    document.getElementById('insp-hex-primary').textContent = resolveTokenHex('--md-sys-color-primary');
-    document.getElementById('insp-hex-on-primary').textContent = resolveTokenHex('--md-sys-color-on-primary');
-    document.getElementById('insp-hex-surface').textContent = resolveTokenHex('--md-sys-color-surface');
-    document.getElementById('insp-hex-low').textContent = resolveTokenHex('--md-sys-color-surface-container-low');
-    document.getElementById('insp-hex-secondary').textContent = resolveTokenHex('--md-sys-color-secondary-container');
-    document.getElementById('insp-hex-tertiary').textContent = resolveTokenHex('--md-sys-color-tertiary');
-    updateExportCss();
+    document.getElementById('insp-hex-primary').textContent = resolveTokenHex('--md-sys-color-primary', rootStyles);
+    document.getElementById('insp-hex-on-primary').textContent = resolveTokenHex('--md-sys-color-on-primary', rootStyles);
+    document.getElementById('insp-hex-surface').textContent = resolveTokenHex('--md-sys-color-surface', rootStyles);
+    document.getElementById('insp-hex-low').textContent = resolveTokenHex('--md-sys-color-surface-container-low', rootStyles);
+    document.getElementById('insp-hex-secondary').textContent = resolveTokenHex('--md-sys-color-secondary-container', rootStyles);
+    document.getElementById('insp-hex-tertiary').textContent = resolveTokenHex('--md-sys-color-tertiary', rootStyles);
+    if (updateExport) updateExportCss();
   }
 
   // --- Bidirectional Theme Sync (Header <-> Section 1 <-> <meta name="color-scheme"> <-> OS listener) ---
@@ -2833,6 +2838,12 @@
   const MAX_HCT_CHROMA = 120;
   let pickerHct = { hue: 264, chroma: 48, tone: 40 };
   let lastCanvasHue = -1;
+  let lastCanvasCoarse = false;
+  let hctPlaneImgData = null;
+  let pendingHctDrag = null;
+  let hctDragRafId = 0;
+  let hasUncommittedHctDrag = false;
+  let hctPlaneRefineTimer = 0;
 
   function clampNum(n, min, max) {
     return Math.min(max, Math.max(min, n));
@@ -2846,27 +2857,44 @@
     }
   }
 
-  function renderHctPlane(hue, force = false) {
+  function renderHctPlane(hue, forceOrOpts = false) {
+    const opts = typeof forceOrOpts === 'boolean' ? { force: forceOrOpts } : (forceOrOpts || {});
+    const force = Boolean(opts.force);
+    const interactive = Boolean(opts.interactive);
     const roundedHue = Math.round(hue) % 360;
-    if (!force && roundedHue === lastCanvasHue) return;
+    if (!force && roundedHue === lastCanvasHue && (!lastCanvasCoarse || interactive)) return;
     lastCanvasHue = roundedHue;
+    lastCanvasCoarse = interactive;
     const w = hctPlaneCanvas.width;
     const h = hctPlaneCanvas.height;
-    const imgData = hctPlaneCtx.createImageData(w, h);
-    const data = imgData.data;
-    for (let y = 0; y < h; y++) {
+    if (!hctPlaneImgData || hctPlaneImgData.width !== w || hctPlaneImgData.height !== h) {
+      hctPlaneImgData = hctPlaneCtx.createImageData(w, h);
+    }
+    const data = hctPlaneImgData.data;
+    const step = interactive ? 2 : 1;
+    for (let y = 0; y < h; y += step) {
       const tone = 100 - (y / (h - 1)) * 100;
-      for (let x = 0; x < w; x++) {
+      const yEnd = Math.min(h, y + step);
+      for (let x = 0; x < w; x += step) {
         const chroma = (x / (w - 1)) * MAX_HCT_CHROMA;
         const argb = hctSolveToInt(roundedHue, chroma, tone);
-        const offset = (y * w + x) * 4;
-        data[offset] = (argb >> 16) & 255;
-        data[offset + 1] = (argb >> 8) & 255;
-        data[offset + 2] = argb & 255;
-        data[offset + 3] = 255;
+        const r = (argb >> 16) & 255;
+        const g = (argb >> 8) & 255;
+        const b = argb & 255;
+        const xEnd = Math.min(w, x + step);
+        for (let py = y; py < yEnd; py++) {
+          let offset = (py * w + x) * 4;
+          for (let px = x; px < xEnd; px++) {
+            data[offset] = r;
+            data[offset + 1] = g;
+            data[offset + 2] = b;
+            data[offset + 3] = 255;
+            offset += 4;
+          }
+        }
       }
     }
-    hctPlaneCtx.putImageData(imgData, 0, 0);
+    hctPlaneCtx.putImageData(hctPlaneImgData, 0, 0);
   }
 
   function updateSliderGradients(hue, chroma, tone) {
@@ -2890,7 +2918,7 @@
     hctToneSlider.style.setProperty('--slider-gradient', `linear-gradient(to right, ${toneStops.join(', ')})`);
   }
 
-  function syncPickerFromHex(hex, hctOverride = null) {
+  function syncPickerFromHex(hex, hctOverride = null, { interactive = false } = {}) {
     const norm = normalizeHex(hex);
     if (hctOverride) {
       pickerHct = {
@@ -2929,21 +2957,21 @@
 
     updateSliderGradients(hue, chroma, tone);
     if (isColorPopoverOpen()) {
-      renderHctPlane(hue);
+      renderHctPlane(hue, { interactive });
     }
   }
 
-  function applyCustomSeedHex(hex, { toastMsg = '', persist = true, hctOverride = null } = {}) {
+  function applyCustomSeedHex(hex, { toastMsg = '', persist = true, updateExport = true, interactive = false, hctOverride = null } = {}) {
     const norm = normalizeHex(hex);
     activeCustomHex = norm;
     applyDynamicSeed(norm, { specVersion: '2025' });
-    syncPickerFromHex(norm, hctOverride);
+    syncPickerFromHex(norm, hctOverride, { interactive });
     document.querySelectorAll('[data-seed-choice]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.seedChoice === 'custom'));
     });
     if (persist) saveSharedPref(STORAGE_SEED_KEY, norm);
     syncCustomControlsUI();
-    refreshSwatches();
+    refreshSwatches({ updateExport });
     if (toastMsg) showToast(toastMsg);
   }
 
@@ -2971,16 +2999,75 @@
     btn.addEventListener('click', () => applySeed(btn.dataset.seedChoice));
   });
 
+  function flushPendingHctDragFrame() {
+    hctDragRafId = 0;
+    if (!pendingHctDrag) return;
+    const { hue, chroma, tone } = pendingHctDrag;
+    pendingHctDrag = null;
+    const hex = argbToHex(hctSolveToInt(hue, chroma, tone));
+    applyCustomSeedHex(hex, {
+      persist: false,
+      updateExport: false,
+      interactive: true,
+      hctOverride: { hue, chroma, tone },
+    });
+    clearTimeout(hctPlaneRefineTimer);
+    hctPlaneRefineTimer = setTimeout(() => {
+      if (isColorPopoverOpen() && lastCanvasCoarse) {
+        renderHctPlane(pickerHct.hue, { force: true, interactive: false });
+      }
+    }, 140);
+  }
+
+  function scheduleHctDragApply(hue, chroma, tone) {
+    pendingHctDrag = { hue, chroma, tone };
+    hasUncommittedHctDrag = true;
+    if (!hctDragRafId) {
+      hctDragRafId = requestAnimationFrame(flushPendingHctDragFrame);
+    }
+  }
+
+  function commitHctDrag() {
+    clearTimeout(hctPlaneRefineTimer);
+    if (hctDragRafId) {
+      cancelAnimationFrame(hctDragRafId);
+      hctDragRafId = 0;
+    }
+    if (pendingHctDrag) {
+      const { hue, chroma, tone } = pendingHctDrag;
+      pendingHctDrag = null;
+      hasUncommittedHctDrag = false;
+      const hex = argbToHex(hctSolveToInt(hue, chroma, tone));
+      applyCustomSeedHex(hex, {
+        persist: true,
+        updateExport: true,
+        interactive: false,
+        hctOverride: { hue, chroma, tone },
+      });
+      return;
+    }
+    if (hasUncommittedHctDrag) {
+      hasUncommittedHctDrag = false;
+      if (activeCustomHex) {
+        saveSharedPref(STORAGE_SEED_KEY, activeCustomHex);
+      }
+      updateExportCss();
+      if (isColorPopoverOpen() && lastCanvasCoarse) {
+        renderHctPlane(pickerHct.hue, { force: true, interactive: false });
+      }
+    }
+  }
+
   function applyFromHctSliders() {
     const hue = clampNum(Number(hctHueSlider.value) || 0, 0, 360);
     const chroma = clampNum(Number(hctChromaSlider.value) || 0, 0, MAX_HCT_CHROMA);
     const tone = clampNum(Number(hctToneSlider.value) || 0, 0, 100);
-    const hex = argbToHex(hctSolveToInt(hue, chroma, tone));
-    applyCustomSeedHex(hex, { hctOverride: { hue, chroma, tone } });
+    scheduleHctDragApply(hue, chroma, tone);
   }
 
   [hctHueSlider, hctChromaSlider, hctToneSlider].forEach((slider) => {
     slider.addEventListener('input', applyFromHctSliders);
+    slider.addEventListener('change', commitHctDrag);
   });
 
   function pickFromPlanePointer(e) {
@@ -2991,8 +3078,7 @@
     const hue = pickerHct.hue;
     const chroma = Math.round(xRatio * MAX_HCT_CHROMA);
     const tone = Math.round((1 - yRatio) * 100);
-    const hex = argbToHex(hctSolveToInt(hue, chroma, tone));
-    applyCustomSeedHex(hex, { hctOverride: { hue, chroma, tone } });
+    scheduleHctDragApply(hue, chroma, tone);
   }
 
   hctPlaneWrap.addEventListener('pointerdown', (e) => {
@@ -3005,6 +3091,8 @@
       pickFromPlanePointer(e);
     }
   });
+  hctPlaneWrap.addEventListener('pointerup', commitHctDrag);
+  hctPlaneWrap.addEventListener('pointercancel', commitHctDrag);
   hctPlaneWrap.addEventListener('keydown', (e) => {
     const step = e.shiftKey ? 10 : 3;
     let { hue, chroma, tone } = pickerHct;
@@ -3075,9 +3163,10 @@
     pickerTriggerBtn.setAttribute('aria-expanded', String(open));
     if (open) {
       syncPickerFromHex(getActiveSeedHex(), pickerHct);
-      renderHctPlane(pickerHct.hue, true);
+      renderHctPlane(pickerHct.hue, { force: true, interactive: false });
       syncColorPopoverMaxSize();
     } else {
+      commitHctDrag();
       colorPopover.style.removeProperty('max-block-size');
       if (colorPopover.contains(document.activeElement)) {
         pickerTriggerBtn.focus();
@@ -3238,6 +3327,7 @@
   }
 
   async function performCopyCommand(button, targetEl) {
+    commitHctDrag();
     const text = (targetEl?.textContent || targetEl?.innerText || '').trim();
     if (!text) return;
     try {
@@ -3267,6 +3357,7 @@
   }
 
   downloadCssBtn.addEventListener('click', () => {
+    commitHctDrag();
     const cssText = generatedCssEl.textContent;
     const blob = new Blob([cssText], { type: 'text/css;charset=utf-8' });
     const url = URL.createObjectURL(blob);
