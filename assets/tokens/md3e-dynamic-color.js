@@ -208,7 +208,18 @@ function matmul(vec, mat) {
   ];
 }
 
+const LINEARIZED_LUT = new Float64Array(256);
+for (let i = 0; i < 256; i++) {
+  const normalized = i / 255.0;
+  LINEARIZED_LUT[i] = normalized <= 0.040449936
+    ? (normalized / 12.92) * 100.0
+    : (((normalized + 0.055) / 1.055) ** 2.4) * 100.0;
+}
+
 function linearized(rgbComponent) {
+  if (rgbComponent >= 0 && rgbComponent <= 255 && (rgbComponent | 0) === rgbComponent) {
+    return LINEARIZED_LUT[rgbComponent];
+  }
   const normalized = rgbComponent / 255.0;
   if (normalized <= 0.040449936) {
     return (normalized / 12.92) * 100.0;
@@ -263,17 +274,16 @@ export function normalizeHex(hexColor) {
   return argbToHex(hexToArgb(hexColor));
 }
 
+const LAB_E = 216.0 / 24389.0;
+const LAB_KAPPA = 24389.0 / 27.0;
+
 function labF(t) {
-  const e = 216.0 / 24389.0;
-  const kappa = 24389.0 / 27.0;
-  return t > e ? Math.sign(t) * (Math.abs(t) ** (1.0 / 3.0)) : (kappa * t + 16.0) / 116.0;
+  return t > LAB_E ? Math.sign(t) * (Math.abs(t) ** (1.0 / 3.0)) : (LAB_KAPPA * t + 16.0) / 116.0;
 }
 
 function labInvf(ft) {
-  const e = 216.0 / 24389.0;
-  const kappa = 24389.0 / 27.0;
   const ft3 = ft * ft * ft;
-  return ft3 > e ? ft3 : (116.0 * ft - 16.0) / kappa;
+  return ft3 > LAB_E ? ft3 : (116.0 * ft - 16.0) / LAB_KAPPA;
 }
 
 function yFromLstar(lstar) {
@@ -298,11 +308,28 @@ function argbFromLstar(lstar) {
   return argbFromRgb(c, c, c);
 }
 
+function labFromArgbInto(argb, outL, outA, outB, idx) {
+  const r = LINEARIZED_LUT[(argb >>> 16) & 0xFF];
+  const g = LINEARIZED_LUT[(argb >>> 8) & 0xFF];
+  const b = LINEARIZED_LUT[argb & 0xFF];
+  const x = r * 0.41233895 + g * 0.35762064 + b * 0.18051042;
+  const y = r * 0.2126 + g * 0.7152 + b * 0.0722;
+  const z = r * 0.01932141 + g * 0.11916382 + b * 0.95034478;
+  const fx = labF(x / WHITE_POINT_D65[0]);
+  const fy = labF(y / WHITE_POINT_D65[1]);
+  const fz = labF(z / WHITE_POINT_D65[2]);
+  outL[idx] = 116.0 * fy - 16.0;
+  outA[idx] = 500.0 * (fx - fy);
+  outB[idx] = 200.0 * (fy - fz);
+}
+
 export function labFromArgb(argb) {
-  const r = linearized((argb >>> 16) & 0xFF);
-  const g = linearized((argb >>> 8) & 0xFF);
-  const b = linearized(argb & 0xFF);
-  const [x, y, z] = matmul([r, g, b], SRGB_TO_XYZ);
+  const r = LINEARIZED_LUT[(argb >>> 16) & 0xFF];
+  const g = LINEARIZED_LUT[(argb >>> 8) & 0xFF];
+  const b = LINEARIZED_LUT[argb & 0xFF];
+  const x = r * 0.41233895 + g * 0.35762064 + b * 0.18051042;
+  const y = r * 0.2126 + g * 0.7152 + b * 0.0722;
+  const z = r * 0.01932141 + g * 0.11916382 + b * 0.95034478;
   const fx = labF(x / WHITE_POINT_D65[0]);
   const fy = labF(y / WHITE_POINT_D65[1]);
   const fz = labF(z / WHITE_POINT_D65[2]);
@@ -578,72 +605,126 @@ class QuantizerWu {
   }
 }
 
-function quantizeWsmeans(inputPixels, startingClusters, maxColors) {
-  if (!inputPixels || inputPixels.length === 0) return new Map();
-  const pixelToCount = new Map();
-  const points = [];
-  for (let i = 0; i < inputPixels.length; i++) {
-    const px = inputPixels[i] >>> 0;
-    const prev = pixelToCount.get(px);
-    if (prev === undefined) {
-      pixelToCount.set(px, 1);
-      points.push(labFromArgb(px));
-    } else {
-      pixelToCount.set(px, prev + 1);
+function sortDistanceRowInPlace(indices, distances, rowOffset, count) {
+  // Shell sort with Ciura-like gaps: zero allocations, in-place, exact tie-breaking
+  // by (distance asc, index asc).
+  let gap = 1;
+  while (gap < count) gap = gap * 3 + 1;
+  for (gap = (gap - 1) / 3 | 0; gap >= 1; gap = (gap - 1) / 3 | 0) {
+    for (let i = gap; i < count; i++) {
+      const idx = indices[rowOffset + i];
+      const dist = distances[rowOffset + idx];
+      let j = i;
+      while (j >= gap) {
+        const prevIdx = indices[rowOffset + j - gap];
+        const prevDist = distances[rowOffset + prevIdx];
+        if (prevDist < dist || (prevDist === dist && prevIdx < idx)) break;
+        indices[rowOffset + j] = prevIdx;
+        j -= gap;
+      }
+      indices[rowOffset + j] = idx;
     }
   }
-  const pointCount = pixelToCount.size;
-  const counts = Array.from(pixelToCount.values());
+}
+
+function quantizeWsmeans(inputPixels, startingClusters, maxColors) {
+  if (!inputPixels || inputPixels.length === 0) return new Map();
+  const pixelToIndex = new Map();
+  const uniquePixels = [];
+  const rawCounts = [];
+  for (let i = 0; i < inputPixels.length; i++) {
+    const px = inputPixels[i] >>> 0;
+    const idx = pixelToIndex.get(px);
+    if (idx === undefined) {
+      pixelToIndex.set(px, uniquePixels.length);
+      uniquePixels.push(px);
+      rawCounts.push(1);
+    } else {
+      rawCounts[idx]++;
+    }
+  }
+  const pointCount = uniquePixels.length;
+  const pointL = new Float64Array(pointCount);
+  const pointA = new Float64Array(pointCount);
+  const pointB = new Float64Array(pointCount);
+  const counts = new Int32Array(pointCount);
+  for (let i = 0; i < pointCount; i++) {
+    labFromArgbInto(uniquePixels[i], pointL, pointA, pointB, i);
+    counts[i] = rawCounts[i];
+  }
 
   let clusterCount = Math.min(maxColors, pointCount);
   if (startingClusters.length > 0) {
     clusterCount = Math.min(clusterCount, startingClusters.length);
   }
 
-  const clusters = startingClusters.slice(0, clusterCount).map((c) => labFromArgb(c >>> 0));
+  const clusterL = new Float64Array(clusterCount);
+  const clusterA = new Float64Array(clusterCount);
+  const clusterB = new Float64Array(clusterCount);
+  const initCount = Math.min(clusterCount, startingClusters.length);
+  for (let i = 0; i < initCount; i++) {
+    labFromArgbInto(startingClusters[i] >>> 0, clusterL, clusterA, clusterB, i);
+  }
   const rng = new DeterministicRandom(0x42688);
-  while (clusters.length < clusterCount) {
-    clusters.push([rng.nextFloat() * 100.0, rng.nextFloat() * 201.0 - 100.0, rng.nextFloat() * 201.0 - 100.0]);
+  for (let i = initCount; i < clusterCount; i++) {
+    clusterL[i] = rng.nextFloat() * 100.0;
+    clusterA[i] = rng.nextFloat() * 201.0 - 100.0;
+    clusterB[i] = rng.nextFloat() * 201.0 - 100.0;
   }
 
-  const clusterIndices = new Array(pointCount);
+  const clusterIndices = new Int32Array(pointCount);
   for (let i = 0; i < pointCount; i++) {
     clusterIndices[i] = Math.floor(rng.nextFloat() * clusterCount);
   }
-  const pixelCountSums = new Array(clusterCount).fill(0);
+  const pixelCountSums = new Int32Array(clusterCount);
+  const compA = new Float64Array(clusterCount);
+  const compB = new Float64Array(clusterCount);
+  const compC = new Float64Array(clusterCount);
+  const distMatrix = new Float64Array(clusterCount * clusterCount);
+  const sortedIndices = new Int32Array(clusterCount * clusterCount);
 
   for (let iteration = 0; iteration < WSMEANS_MAX_ITERATIONS; iteration++) {
-    const distMatrix = Array.from({ length: clusterCount }, (_, i) =>
-      Array.from({ length: clusterCount }, (__, j) => ({ distance: 0.0, index: j })),
-    );
     for (let i = 0; i < clusterCount; i++) {
-      const clI = clusters[i];
+      const rowOff = i * clusterCount;
+      distMatrix[rowOff + i] = 0.0;
+      const clL = clusterL[i];
+      const clA = clusterA[i];
+      const clB = clusterB[i];
       for (let j = i + 1; j < clusterCount; j++) {
-        const clJ = clusters[j];
-        const dl = clI[0] - clJ[0];
-        const da = clI[1] - clJ[1];
-        const db = clI[2] - clJ[2];
+        const dl = clL - clusterL[j];
+        const da = clA - clusterA[j];
+        const db = clB - clusterB[j];
         const d = dl * dl + da * da + db * db;
-        distMatrix[j][i] = { distance: d, index: i };
-        distMatrix[i][j] = { distance: d, index: j };
+        distMatrix[rowOff + j] = d;
+        distMatrix[j * clusterCount + i] = d;
       }
-      distMatrix[i].sort((a, b) => a.distance - b.distance || a.index - b.index);
+      for (let k = 0; k < clusterCount; k++) {
+        sortedIndices[rowOff + k] = k;
+      }
+      sortDistanceRowInPlace(sortedIndices, distMatrix, rowOff, clusterCount);
     }
 
     let pointsMoved = 0;
     for (let i = 0; i < pointCount; i++) {
-      const [p0, p1, p2] = points[i];
+      const p0 = pointL[i];
+      const p1 = pointA[i];
+      const p2 = pointB[i];
       const prevC = clusterIndices[i];
-      const [c0, c1, c2] = clusters[prevC];
-      const prevDist = (p0 - c0) ** 2 + (p1 - c1) ** 2 + (p2 - c2) ** 2;
+      const dl0 = p0 - clusterL[prevC];
+      const da0 = p1 - clusterA[prevC];
+      const db0 = p2 - clusterB[prevC];
+      const prevDist = dl0 * dl0 + da0 * da0 + db0 * db0;
+      const threshold = 4.0 * prevDist;
       let minDist = prevDist;
       let newC = -1;
-      const row = distMatrix[prevC];
+      const rowOff = prevC * clusterCount;
       for (let k = 0; k < clusterCount; k++) {
-        const { distance: distVal, index: j } = row[k];
-        if (distVal >= 4.0 * prevDist) break;
-        const [cj0, cj1, cj2] = clusters[j];
-        const d = (p0 - cj0) ** 2 + (p1 - cj1) ** 2 + (p2 - cj2) ** 2;
+        const j = sortedIndices[rowOff + k];
+        if (distMatrix[rowOff + j] >= threshold) break;
+        const dl = p0 - clusterL[j];
+        const da = p1 - clusterA[j];
+        const db = p2 - clusterB[j];
+        const d = dl * dl + da * da + db * db;
         if (d < minDist) {
           minDist = d;
           newC = j;
@@ -660,24 +741,29 @@ function quantizeWsmeans(inputPixels, startingClusters, maxColors) {
 
     if (pointsMoved === 0 && iteration !== 0) break;
 
-    const compA = new Array(clusterCount).fill(0.0);
-    const compB = new Array(clusterCount).fill(0.0);
-    const compC = new Array(clusterCount).fill(0.0);
+    compA.fill(0.0);
+    compB.fill(0.0);
+    compC.fill(0.0);
     pixelCountSums.fill(0);
     for (let i = 0; i < pointCount; i++) {
       const ci = clusterIndices[i];
       const cnt = counts[i];
-      const [p0, p1, p2] = points[i];
       pixelCountSums[ci] += cnt;
-      compA[ci] += p0 * cnt;
-      compB[ci] += p1 * cnt;
-      compC[ci] += p2 * cnt;
+      compA[ci] += pointL[i] * cnt;
+      compB[ci] += pointA[i] * cnt;
+      compC[ci] += pointB[i] * cnt;
     }
     for (let i = 0; i < clusterCount; i++) {
       const cnt = pixelCountSums[i];
-      clusters[i] = cnt === 0
-        ? [0.0, 0.0, 0.0]
-        : [compA[i] / cnt, compB[i] / cnt, compC[i] / cnt];
+      if (cnt === 0) {
+        clusterL[i] = 0.0;
+        clusterA[i] = 0.0;
+        clusterB[i] = 0.0;
+      } else {
+        clusterL[i] = compA[i] / cnt;
+        clusterA[i] = compB[i] / cnt;
+        clusterB[i] = compC[i] / cnt;
+      }
     }
   }
 
@@ -685,7 +771,7 @@ function quantizeWsmeans(inputPixels, startingClusters, maxColors) {
   for (let i = 0; i < clusterCount; i++) {
     const cnt = pixelCountSums[i];
     if (cnt === 0) continue;
-    const argb = argbFromLab(clusters[i][0], clusters[i][1], clusters[i][2]);
+    const argb = argbFromLab(clusterL[i], clusterA[i], clusterB[i]);
     if (!out.has(argb)) out.set(argb, cnt);
   }
   return out;
@@ -1295,18 +1381,169 @@ function foregroundTone(bgTone, ratio) {
   return (dRatio >= ratio || dRatio >= lRatio) ? darkerT : lighterT;
 }
 
+const MAX_BEST_TONE_CACHE_SIZE = 512;
+const BEST_TONE_CACHE = new Map();
+
 function findBestToneForChroma(hue, chroma, tone, dec) {
-  let ans = tone;
-  let best = Hct.fromHct(hue, chroma, ans);
-  while (best.chroma < chroma) {
-    if (tone < 0 || tone > 100) break;
-    tone += dec ? -1.0 : 1.0;
-    const cand = Hct.fromHct(hue, chroma, tone);
-    if (best.chroma < cand.chroma) {
-      best = cand;
+  const cacheKey = `${hue}|${chroma}|${tone}|${dec ? 1 : 0}`;
+  const cached = BEST_TONE_CACHE.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  let ans;
+  if (Number.isInteger(tone) && tone >= 0 && tone <= 100) {
+    const lo = dec ? 0 : tone;
+    const hi = dec ? tone : 100;
+    const step = dec ? -1 : 1;
+
+    let bestTone = tone;
+    let bestChroma = Hct.fromHct(hue, chroma, tone).chroma;
+    if (bestChroma >= chroma || lo === hi) {
       ans = tone;
+    } else {
+      let found = false;
+      const quickLimit = Math.min(2, hi - lo);
+      for (let s = 1; s <= quickLimit; s++) {
+        const t = tone + step * s;
+        const c = Hct.fromHct(hue, chroma, t).chroma;
+        if (c >= chroma) {
+          ans = t;
+          found = true;
+          break;
+        }
+        if (bestChroma < c) {
+          bestChroma = c;
+          bestTone = t;
+        }
+      }
+
+      if (!found) {
+        const maxMemo = new Float64Array(101).fill(-1.0);
+        const evalMax = (t) => {
+          let c = maxMemo[t];
+          if (c < 0.0) {
+            c = Hct.fromHct(hue, 200.0, t).chroma;
+            maxMemo[t] = c;
+          }
+          return c;
+        };
+
+        let a = lo;
+        let b = hi;
+        let hit = -1;
+        while (b - a > 4) {
+          const mid = (a + b) >> 1;
+          const cMid = evalMax(mid);
+          if (cMid >= chroma) {
+            hit = mid;
+            break;
+          }
+          const cNext = evalMax(mid + 1);
+          if (cNext >= chroma) {
+            hit = mid + 1;
+            break;
+          }
+          if (cMid < cNext) a = mid + 1;
+          else b = mid;
+        }
+
+        if (hit !== -1) {
+          const thresh = chroma - 2.0;
+          if (dec) {
+            let l = hit;
+            let r = hi;
+            while (l < r) {
+              const mid = (l + r + 1) >> 1;
+              if (evalMax(mid) >= thresh) l = mid;
+              else r = mid - 1;
+            }
+            const start = Math.min(hi - quickLimit - 1, l + 2);
+            ans = bestTone;
+            for (let t = start; t >= lo; t--) {
+              const c = Hct.fromHct(hue, chroma, t).chroma;
+              if (c >= chroma) {
+                ans = t;
+                found = true;
+                break;
+              }
+              if (bestChroma < c) {
+                bestChroma = c;
+                ans = t;
+              }
+            }
+          } else {
+            let l = lo;
+            let r = hit;
+            while (l < r) {
+              const mid = (l + r) >> 1;
+              if (evalMax(mid) >= thresh) r = mid;
+              else l = mid + 1;
+            }
+            const start = Math.max(lo + quickLimit + 1, l - 2);
+            ans = bestTone;
+            for (let t = start; t <= hi; t++) {
+              const c = Hct.fromHct(hue, chroma, t).chroma;
+              if (c >= chroma) {
+                ans = t;
+                found = true;
+                break;
+              }
+              if (bestChroma < c) {
+                bestChroma = c;
+                ans = t;
+              }
+            }
+          }
+        } else {
+          const wLo = Math.max(lo, a - 3);
+          const wHi = Math.min(hi, b + 3);
+          ans = bestTone;
+          if (dec) {
+            for (let t = wHi; t >= wLo; t--) {
+              const c = Hct.fromHct(hue, chroma, t).chroma;
+              if (c >= chroma) {
+                ans = t;
+                break;
+              }
+              if (bestChroma < c) {
+                bestChroma = c;
+                ans = t;
+              }
+            }
+          } else {
+            for (let t = wLo; t <= wHi; t++) {
+              const c = Hct.fromHct(hue, chroma, t).chroma;
+              if (c >= chroma) {
+                ans = t;
+                break;
+              }
+              if (bestChroma < c) {
+                bestChroma = c;
+                ans = t;
+              }
+            }
+          }
+        }
+      }
+    }
+  } else {
+    ans = tone;
+    let best = Hct.fromHct(hue, chroma, ans);
+    let cur = tone;
+    while (best.chroma < chroma) {
+      if (cur < 0 || cur > 100) break;
+      cur += dec ? -1.0 : 1.0;
+      const cand = Hct.fromHct(hue, chroma, cur);
+      if (best.chroma < cand.chroma) {
+        best = cand;
+        ans = cur;
+      }
     }
   }
+
+  if (BEST_TONE_CACHE.size >= MAX_BEST_TONE_CACHE_SIZE) {
+    BEST_TONE_CACHE.delete(BEST_TONE_CACHE.keys().next().value);
+  }
+  BEST_TONE_CACHE.set(cacheKey, ans);
   return ans;
 }
 
@@ -1605,7 +1842,24 @@ function surfaceChromaMult(variant, nh, isDark, role) {
   return 1.0;
 }
 
-export function generateScheme(
+const VALID_SPEC_VERSIONS = new Set(['2021', '2025']);
+const SEED_NAME_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+
+function validateSpecVersion(specVersion) {
+  if (typeof specVersion !== 'string' || !VALID_SPEC_VERSIONS.has(specVersion)) {
+    throw new Error(`Unsupported specVersion: ${JSON.stringify(specVersion)}`);
+  }
+  return specVersion;
+}
+
+function validateSeedName(seedName) {
+  if (typeof seedName !== 'string' || !SEED_NAME_RE.test(seedName)) {
+    throw new Error(`Invalid seedName: ${JSON.stringify(seedName)}`);
+  }
+  return seedName;
+}
+
+function generateSchemeCached(
   seedHex,
   {
     variant = 'expressive',
@@ -1614,8 +1868,17 @@ export function generateScheme(
     specVersion = '2025',
     minPairContrast = null,
   } = {},
+  schemeCache = null,
 ) {
-  const seedHct = Hct.fromInt(hexToArgb(seedHex));
+  validateSpecVersion(specVersion);
+  const seedArgb = hexToArgb(seedHex);
+  const normHex = argbToHex(seedArgb);
+  const cache = schemeCache || new Map();
+  const cacheKey = `${normHex}|${variant}|${isDark ? 1 : 0}|${contrastLevel}|${specVersion}|${minPairContrast ?? 'null'}`;
+  const cached = cache.get(cacheKey);
+  if (cached) return cached;
+
+  const seedHct = Hct.fromInt(seedArgb);
   const effectiveSpec = (variant === 'monochrome' || variant === 'fidelity') ? '2021' : specVersion;
   const pals = buildPalettes(seedHct, variant, isDark, effectiveSpec);
   const { primary: p, secondary: s, tertiary: t, neutral: n, neutralVariant: nv, error: e } = pals;
@@ -1746,7 +2009,7 @@ export function generateScheme(
 
     if (!isDark) {
       const lightScheme = contrastLevel !== 0.0
-        ? generateScheme(seedHex, { variant, isDark: false, contrastLevel: 0.0, specVersion, minPairContrast })
+        ? generateSchemeCached(normHex, { variant, isDark: false, contrastLevel: 0.0, specVersion, minPairContrast }, cache)
         : null;
       for (const [fam, pal] of [['primary', p], ['secondary', s], ['tertiary', t]]) {
         let fxT = lightScheme == null ? roleTones[`${fam}-container`] : lstarFromArgb(hexToArgb(lightScheme[`${fam}-fixed`]));
@@ -1895,7 +2158,7 @@ export function generateScheme(
   }
 
   if (isDark) {
-    const lightFixed = generateScheme(seedHex, { variant, isDark: false, contrastLevel, specVersion, minPairContrast });
+    const lightFixed = generateSchemeCached(normHex, { variant, isDark: false, contrastLevel, specVersion, minPairContrast }, cache);
     for (const fam of ['primary', 'secondary', 'tertiary']) {
       for (const key of [`${fam}-fixed`, `${fam}-fixed-dim`, `on-${fam}-fixed`, `on-${fam}-fixed-variant`]) {
         roles[key] = lightFixed[key];
@@ -1971,7 +2234,25 @@ export function generateScheme(
     }
   }
 
+  cache.set(cacheKey, roles);
   return roles;
+}
+
+export function generateScheme(
+  seedHex,
+  {
+    variant = 'expressive',
+    isDark = false,
+    contrastLevel = 0.0,
+    specVersion = '2025',
+    minPairContrast = null,
+  } = {},
+) {
+  return generateSchemeCached(
+    seedHex,
+    { variant, isDark, contrastLevel, specVersion, minPairContrast },
+    new Map(),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1997,19 +2278,22 @@ function emitSelectorBlock(lines, selector, roles, indent = '', diffFrom = null)
 }
 
 function renderVariantBlocks(seedHex, variant, { specVersion = '2025', prefixSel = '[data-seed="custom"]', includeDefaultNoAttr = false } = {}) {
+  const validSpec = validateSpecVersion(specVersion);
+  const norm = normalizeHex(seedHex);
   const vSel = `${prefixSel}[data-color-variant="${variant}"]`;
   const baseSels = includeDefaultNoAttr
     ? `${prefixSel}:not([data-color-variant]), ${vSel}`
     : vSel;
 
-  const lightStd = generateScheme(seedHex, { variant, isDark: false, contrastLevel: 0.0, specVersion });
-  const darkStd = generateScheme(seedHex, { variant, isDark: true, contrastLevel: 0.0, specVersion });
-  const lightMed = generateScheme(seedHex, { variant, isDark: false, contrastLevel: 0.5, specVersion });
-  const darkMed = generateScheme(seedHex, { variant, isDark: true, contrastLevel: 0.5, specVersion });
-  const lightHi = generateScheme(seedHex, { variant, isDark: false, contrastLevel: 1.0, specVersion });
-  const darkHi = generateScheme(seedHex, { variant, isDark: true, contrastLevel: 1.0, specVersion });
+  const schemeCache = new Map();
+  const lightStd = generateSchemeCached(norm, { variant, isDark: false, contrastLevel: 0.0, specVersion: validSpec }, schemeCache);
+  const darkStd = generateSchemeCached(norm, { variant, isDark: true, contrastLevel: 0.0, specVersion: validSpec }, schemeCache);
+  const lightMed = generateSchemeCached(norm, { variant, isDark: false, contrastLevel: 0.5, specVersion: validSpec }, schemeCache);
+  const darkMed = generateSchemeCached(norm, { variant, isDark: true, contrastLevel: 0.5, specVersion: validSpec }, schemeCache);
+  const lightHi = generateSchemeCached(norm, { variant, isDark: false, contrastLevel: 1.0, specVersion: validSpec }, schemeCache);
+  const darkHi = generateSchemeCached(norm, { variant, isDark: true, contrastLevel: 1.0, specVersion: validSpec }, schemeCache);
 
-  const lines = [`/* Variant: ${variant} (seed ${normalizeHex(seedHex)}, spec ${specVersion}) */`];
+  const lines = [`/* Variant: ${variant} (seed ${norm}, spec ${validSpec}) */`];
   emitSelectorBlock(lines, baseSels, lightStd);
 
   lines.push('@media (prefers-color-scheme: dark) {');
@@ -2079,13 +2363,15 @@ function renderVariantBlocks(seedHex, variant, { specVersion = '2025', prefixSel
 }
 
 export function renderCustomSeedCss(seedHex, { specVersion = '2025', seedName = 'custom' } = {}) {
+  const validSpec = validateSpecVersion(specVersion);
+  const validSeedName = validateSeedName(seedName);
   const norm = normalizeHex(seedHex);
-  const lines = [`/* Dynamic seed ${norm} for [data-seed="${seedName}"] (SPEC_${specVersion}) */`, ''];
+  const lines = [`/* Dynamic seed ${norm} for [data-seed="${validSeedName}"] (SPEC_${validSpec}) */`, ''];
   UI_VARIANTS.forEach((variant, idx) => {
     lines.push(
       ...renderVariantBlocks(norm, variant, {
-        specVersion,
-        prefixSel: `[data-seed="${seedName}"]`,
+        specVersion: validSpec,
+        prefixSel: `[data-seed="${validSeedName}"]`,
         includeDefaultNoAttr: idx === 0,
       }),
     );
@@ -2094,17 +2380,19 @@ export function renderCustomSeedCss(seedHex, { specVersion = '2025', seedName = 
 }
 
 export function renderStandaloneCss(seedHex, { variant = 'expressive', specVersion = '2025' } = {}) {
+  const validSpec = validateSpecVersion(specVersion);
   const norm = normalizeHex(seedHex);
-  const lightStd = generateScheme(norm, { variant, isDark: false, contrastLevel: 0.0, specVersion });
-  const darkStd = generateScheme(norm, { variant, isDark: true, contrastLevel: 0.0, specVersion });
-  const lightMed = generateScheme(norm, { variant, isDark: false, contrastLevel: 0.5, specVersion });
-  const darkMed = generateScheme(norm, { variant, isDark: true, contrastLevel: 0.5, specVersion });
-  const lightHi = generateScheme(norm, { variant, isDark: false, contrastLevel: 1.0, specVersion });
-  const darkHi = generateScheme(norm, { variant, isDark: true, contrastLevel: 1.0, specVersion });
+  const schemeCache = new Map();
+  const lightStd = generateSchemeCached(norm, { variant, isDark: false, contrastLevel: 0.0, specVersion: validSpec }, schemeCache);
+  const darkStd = generateSchemeCached(norm, { variant, isDark: true, contrastLevel: 0.0, specVersion: validSpec }, schemeCache);
+  const lightMed = generateSchemeCached(norm, { variant, isDark: false, contrastLevel: 0.5, specVersion: validSpec }, schemeCache);
+  const darkMed = generateSchemeCached(norm, { variant, isDark: true, contrastLevel: 0.5, specVersion: validSpec }, schemeCache);
+  const lightHi = generateSchemeCached(norm, { variant, isDark: false, contrastLevel: 1.0, specVersion: validSpec }, schemeCache);
+  const darkHi = generateSchemeCached(norm, { variant, isDark: true, contrastLevel: 1.0, specVersion: validSpec }, schemeCache);
 
   const lines = [
     '/* ============================================================================',
-    ` * Custom MD3E Colour Scheme — Seed ${norm} | Variant ${variant} | Spec ${specVersion}`,
+    ` * Custom MD3E Colour Scheme — Seed ${norm} | Variant ${variant} | Spec ${validSpec}`,
     ' * Generated by md3e-dynamic-color.js (MCU QuantizerCelebi + Score + HCT)',
     ' * Import AFTER md3e-tokens.css so all system roles reflect your brand seed.',
     ' * ========================================================================== */',
@@ -2149,8 +2437,10 @@ export function applyDynamicSeed(
     seedName = 'custom',
   } = {},
 ) {
+  const validSpec = validateSpecVersion(specVersion);
+  const validSeedName = validateSeedName(seedName);
   const norm = normalizeHex(seedHex);
-  const css = renderCustomSeedCss(norm, { specVersion, seedName });
+  const css = renderCustomSeedCss(norm, { specVersion: validSpec, seedName: validSeedName });
   if (typeof document !== 'undefined' && root) {
     let styleEl = document.getElementById(styleId);
     if (!styleEl) {
@@ -2159,7 +2449,7 @@ export function applyDynamicSeed(
       document.head.appendChild(styleEl);
     }
     styleEl.textContent = css;
-    root.dataset.seed = seedName;
+    root.dataset.seed = validSeedName;
     root.dataset.customSeed = norm;
   }
   return { seedHex: norm, css };

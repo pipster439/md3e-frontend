@@ -1113,6 +1113,257 @@ console.log(JSON.stringify({ cands: ext.candidates.map((c) => c.hex), schemes })
         self.assertIn('command="toggle-popover"', html)
         self.assertIn('id="hct-plane-canvas"', html)
 
+    def test_js_tone_search_and_scheme_cache_parity_and_call_counts(self) -> None:
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node runtime unavailable")
+
+        js_driver = r"""
+import { readFileSync } from 'node:fs';
+import { Hct, generateScheme } from './assets/tokens/md3e-dynamic-color.js';
+
+const src = readFileSync('./assets/tokens/md3e-dynamic-color.js', 'utf8');
+const instSrc = src
+  .replace('if (cached) return cached;', 'if (cached) return cached; __counts.schemeExecs++;')
+  .replace('const y = yFromLstar(tone);', '__counts.hctSolves++; const y = yFromLstar(tone);')
+  + '\nexport const __counts = { schemeExecs: 0, hctSolves: 0 }; export { findBestToneForChroma as _findBestToneForChroma, BEST_TONE_CACHE as _BEST_TONE_CACHE };';
+
+const mod = await import('data:text/javascript;base64,' + Buffer.from(instSrc).toString('base64'));
+
+function refLinear(hue, chroma, tone, dec) {
+  let ans = tone;
+  let best = Hct.fromHct(hue, chroma, ans);
+  while (best.chroma < chroma) {
+    if (tone < 0 || tone > 100) break;
+    tone += dec ? -1.0 : 1.0;
+    const cand = Hct.fromHct(hue, chroma, tone);
+    if (best.chroma < cand.chroma) {
+      best = cand;
+      ans = tone;
+    }
+  }
+  return ans;
+}
+
+const chromas = [0, 1.4, 8, 16, 24, 32, 48, 56, 74, 100, 140];
+let mismatches = 0;
+for (let h = 0; h < 360; h++) {
+  for (const c of chromas) {
+    for (const [start, dec] of [[100.0, true], [0.0, false]]) {
+      mod._BEST_TONE_CACHE.clear();
+      const got = mod._findBestToneForChroma(h, c, start, dec);
+      const exp = refLinear(h, c, start, dec);
+      if (got !== exp) mismatches++;
+    }
+  }
+}
+
+// Verify bounded cache size (max 512 entries)
+mod._BEST_TONE_CACHE.clear();
+for (let h = 0; h < 360; h++) {
+  mod._findBestToneForChroma(h, 48, 100.0, true);
+  mod._findBestToneForChroma(h, 48, 0.0, false);
+}
+const cacheSizeAfter720 = mod._BEST_TONE_CACHE.size;
+
+// Verify call-count bounds on cold cache
+mod._BEST_TONE_CACHE.clear();
+mod.__counts.schemeExecs = 0;
+mod.__counts.hctSolves = 0;
+mod.renderCustomSeedCss('#6750A4');
+const customCounts = { ...mod.__counts };
+
+mod._BEST_TONE_CACHE.clear();
+mod.__counts.schemeExecs = 0;
+mod.__counts.hctSolves = 0;
+mod.renderStandaloneCss('#6750A4', { variant: 'expressive' });
+const standaloneCounts = { ...mod.__counts };
+
+// Expanded parity across all 5 UI_VARIANTS + fidelity
+const schemes = {};
+for (const seed of ['#6750A4', '#E6B800']) {
+  for (const variant of ['tonal-spot', 'expressive', 'vibrant', 'neutral', 'monochrome', 'fidelity']) {
+    for (const isDark of [false, true]) {
+      for (const contrastLevel of [0.0, 0.5, 1.0]) {
+        schemes[`${seed}|${variant}|${isDark}|${contrastLevel}`] = generateScheme(seed, { variant, isDark, contrastLevel });
+      }
+    }
+  }
+}
+
+console.log(JSON.stringify({ mismatches, cacheSizeAfter720, customCounts, standaloneCounts, schemes }));
+"""
+        raw = subprocess.check_output(
+            [node_bin, "--input-type=module", "-e", js_driver],
+            cwd=str(ROOT_DIR),
+            text=True,
+        )
+        out = json.loads(raw)
+        self.assertEqual(out["mismatches"], 0, "findBestToneForChroma diverged from linear scan")
+        self.assertLessEqual(out["cacheSizeAfter720"], 512)
+        self.assertEqual(out["customCounts"]["schemeExecs"], 30)
+        self.assertLess(out["customCounts"]["hctSolves"], 2500)
+        self.assertEqual(out["standaloneCounts"]["schemeExecs"], 6)
+
+        for key, js_roles in out["schemes"].items():
+            seed, variant, is_dark_str, level_str = key.split("|")
+            py_roles = color_to_css.generate_scheme(
+                seed,
+                variant=variant,
+                is_dark=(is_dark_str == "true"),
+                contrast_level=float(level_str),
+                spec_version="2025",
+            )
+            self.assertEqual(js_roles, py_roles, f"Mismatch on {key}")
+
+    def test_js_quantize_wsmeans_parity_128x128_and_edge_cases(self) -> None:
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node runtime unavailable")
+
+        # Build 128x128 multi-color RGBA buffer and low-color edge-case buffer in Python
+        rgba_128 = bytearray(128 * 128 * 4)
+        for y in range(128):
+            for x in range(128):
+                i = (y * 128 + x) * 4
+                rgba_128[i] = (x * 7 + y * 3) & 255
+                rgba_128[i + 1] = (x * 5 + y * 11) & 255
+                rgba_128[i + 2] = (x * 13 + y * 2) & 255
+                rgba_128[i + 3] = 255
+
+        rgba_low = bytearray(16 * 4)
+        for p in range(16):
+            i = p * 4
+            if p < 10:
+                rgba_low[i:i + 4] = bytes([216, 67, 21, 255])
+            else:
+                rgba_low[i:i + 4] = bytes([0, 106, 106, 255])
+
+        py_128 = [c["hex"] for c in color_to_css.extract_seeds_from_rgba(bytes(rgba_128))]
+        py_low = [c["hex"] for c in color_to_css.extract_seeds_from_rgba(bytes(rgba_low))]
+        py_empty = [c["hex"] for c in color_to_css.extract_seeds_from_rgba(b"")]
+
+        js_driver = r"""
+import { extractSeedsFromRgba, quantizeCelebi } from './assets/tokens/md3e-dynamic-color.js';
+
+const rgba128 = new Uint8Array(128 * 128 * 4);
+for (let y = 0; y < 128; y++) {
+  for (let x = 0; x < 128; x++) {
+    const i = (y * 128 + x) * 4;
+    rgba128[i] = (x * 7 + y * 3) & 255;
+    rgba128[i + 1] = (x * 5 + y * 11) & 255;
+    rgba128[i + 2] = (x * 13 + y * 2) & 255;
+    rgba128[i + 3] = 255;
+  }
+}
+
+const rgbaLow = new Uint8Array(16 * 4);
+for (let p = 0; p < 16; p++) {
+  const i = p * 4;
+  if (p < 10) { rgbaLow[i] = 216; rgbaLow[i + 1] = 67; rgbaLow[i + 2] = 21; rgbaLow[i + 3] = 255; }
+  else { rgbaLow[i] = 0; rgbaLow[i + 1] = 106; rgbaLow[i + 2] = 106; rgbaLow[i + 3] = 255; }
+}
+
+const r128 = extractSeedsFromRgba(rgba128).candidates.map((c) => c.hex);
+const rLow = extractSeedsFromRgba(rgbaLow).candidates.map((c) => c.hex);
+const rEmpty = extractSeedsFromRgba(new Uint8Array(0)).candidates.map((c) => c.hex);
+const qEmptySize = quantizeCelebi([]).size;
+console.log(JSON.stringify({ r128, rLow, rEmpty, qEmptySize }));
+"""
+        raw = subprocess.check_output(
+            [node_bin, "--input-type=module", "-e", js_driver],
+            cwd=str(ROOT_DIR),
+            text=True,
+        )
+        out = json.loads(raw)
+        self.assertEqual(out["r128"], py_128)
+        self.assertEqual(out["rLow"], py_low)
+        self.assertEqual(out["rEmpty"], py_empty)
+        self.assertEqual(out["qEmptySize"], 0)
+
+    def test_js_css_interpolation_validation_blocks_injection(self) -> None:
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node runtime unavailable")
+
+        js_driver = r"""
+import {
+  generateScheme,
+  renderCustomSeedCss,
+  renderStandaloneCss,
+  applyDynamicSeed,
+} from './assets/tokens/md3e-dynamic-color.js';
+
+const canary = 'body{--md3e-canary:1}';
+const results = { rejected: 0, totalInvalid: 0, validOk: true };
+
+const invalidCalls = [
+  () => renderCustomSeedCss('#6750A4', { specVersion: '2025', seedName: `x"]{} ${canary} [data-seed="y` }),
+  () => applyDynamicSeed('#6750A4', { root: null, specVersion: '2025', seedName: `x"]{} ${canary} [data-seed="y` }),
+  () => renderCustomSeedCss('#6750A4', { seedName: '' }),
+  () => renderCustomSeedCss('#6750A4', { seedName: null }),
+  () => renderCustomSeedCss('#6750A4', { seedName: 123 }),
+  () => renderCustomSeedCss('#6750A4', { seedName: { toString: () => 'custom' } }),
+  () => renderCustomSeedCss('#6750A4', { seedName: 'bad space' }),
+  () => renderCustomSeedCss('#6750A4', { seedName: 'a'.repeat(65) }),
+  () => renderStandaloneCss('#6750A4', { variant: 'expressive', specVersion: `2025 */ ${canary} /*` }),
+  () => renderCustomSeedCss('#6750A4', { specVersion: `2025 */ ${canary} /*` }),
+  () => applyDynamicSeed('#6750A4', { root: null, specVersion: `2025 */ ${canary} /*` }),
+  () => generateScheme('#6750A4', { specVersion: '2026' }),
+  () => generateScheme('#6750A4', { specVersion: null }),
+  () => generateScheme('#6750A4', { specVersion: 2025 }),
+  () => generateScheme('#6750A4', { specVersion: { toString: () => '2025' } }),
+];
+
+for (const fn of invalidCalls) {
+  results.totalInvalid++;
+  try {
+    fn();
+  } catch {
+    results.rejected++;
+  }
+}
+
+const cssDefault = renderCustomSeedCss('#6750A4');
+const cssSlug = renderCustomSeedCss('#6750A4', { specVersion: '2021', seedName: 'brand-primary_1' });
+const cssStandalone = renderStandaloneCss('#6750A4', { variant: 'expressive', specVersion: '2025' });
+if (!cssDefault.includes('[data-seed="custom"]') || !cssSlug.includes('[data-seed="brand-primary_1"]') || !cssStandalone.includes('Spec 2025')) {
+  results.validOk = false;
+}
+
+console.log(JSON.stringify(results));
+"""
+        raw = subprocess.check_output(
+            [node_bin, "--input-type=module", "-e", js_driver],
+            cwd=str(ROOT_DIR),
+            text=True,
+        )
+        out = json.loads(raw)
+        self.assertEqual(out["rejected"], out["totalInvalid"])
+        self.assertTrue(out["validOk"])
+
+    def test_starter_hct_picker_coalescing_and_no_dom_probes(self) -> None:
+        html = STARTER_HTML.read_text(encoding="utf-8")
+        # resolveTokenHex should read rootStyles.getPropertyValue without creating temporary DOM spans
+        m_resolve = re.search(r"function resolveTokenHex\([^\n]*\)\s*\{[^}]*\}", html)
+        self.assertIsNotNone(m_resolve)
+        self.assertNotIn("createElement", m_resolve.group(0))
+        self.assertNotIn("appendChild", m_resolve.group(0))
+        self.assertIn("getPropertyValue", m_resolve.group(0))
+
+        # refreshSwatches should call getComputedStyle(root) once and support updateExport option
+        m_refresh = re.search(r"function refreshSwatches\([^)]*\)\s*\{.*?\n  \}", html, re.S)
+        self.assertIsNotNone(m_refresh)
+        self.assertIn("const rootStyles = getComputedStyle(root);", m_refresh.group(0))
+        self.assertIn("if (updateExport) updateExportCss();", m_refresh.group(0))
+
+        # Drag coalescing, commit hooks, and ImageData buffer reuse
+        self.assertIn("requestAnimationFrame(flushPendingHctDragFrame)", html)
+        self.assertIn("slider.addEventListener('change', commitHctDrag)", html)
+        self.assertIn("hctPlaneWrap.addEventListener('pointerup', commitHctDrag)", html)
+        self.assertIn("hctPlaneWrap.addEventListener('pointercancel', commitHctDrag)", html)
+        self.assertIn("let hctPlaneImgData = null;", html)
+
 
 class PhaseFourAndDesktopBentoTests(unittest.TestCase):
     def test_skill_md_enforces_context_budget_and_decoupled_bento_layer(self) -> None:
