@@ -272,8 +272,19 @@
   min-width: var(--md-sys-touch-target-min);
   min-height: var(--md-sys-touch-target-min);
 }
-.md3e-field__clear:hover {
+.md3e-field__clear:hover:not(:disabled):not([aria-disabled="true"]) {
   background: color-mix(in oklab, currentColor calc(var(--md-sys-state-hover-state-layer-opacity) * 100%), transparent);
+}
+.md3e-field__clear:disabled,
+.md3e-field__clear[aria-disabled="true"],
+.md3e-field__input:disabled,
+.md3e-field__input[aria-disabled="true"],
+.md3e-text-field__input:disabled,
+.md3e-text-field__input[aria-disabled="true"] {
+  background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-container-opacity) * 100%), transparent);
+  color: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-content-opacity) * 100%), transparent);
+  cursor: default;
+  pointer-events: none;
 }
 .md3e-field__clear:focus-visible {
   --md3e-clear-t: 1;

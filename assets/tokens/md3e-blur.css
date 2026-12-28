@@ -19,20 +19,35 @@
  * ========================================================================== */
 
 :root {
-  --md-sys-blur-xs: 8px;
-  --md-sys-blur-sm: 12px;
-  --md-sys-blur-md: 20px;
-  --md-sys-blur-lg: 32px;
-  --md-sys-blur-xl: 48px;
+  --md3e-blur-xs: 8px;
+  --md3e-blur-sm: 12px;
+  --md3e-blur-md: 20px;
+  --md3e-blur-lg: 32px;
+  --md3e-blur-xl: 48px;
 
-  --md-sys-blur-saturate: 185%;
-  --md-sys-blur-brightness: 1.04;
-  --md-sys-blur-contrast: 1.03;
+  --md3e-blur-saturate: 185%;
+  --md3e-blur-brightness: 1.04;
+  --md3e-blur-contrast: 1.03;
 
-  --md-sys-blur-surface-alpha: 74%;
-  --md-sys-blur-elevated-alpha: 80%;
-  --md-sys-blur-accent-alpha: 70%;
-  --md-sys-blur-scrim-alpha: 44%;
+  --md3e-blur-surface-alpha: 74%;
+  --md3e-blur-elevated-alpha: 80%;
+  --md3e-blur-accent-alpha: 70%;
+  --md3e-blur-scrim-alpha: 44%;
+
+  --md3e-specular-tint: var(--md-sys-color-surface-container-lowest);
+  --md3e-specular-alpha: 24%;
+}
+
+/* Explicit Light Mode Override (resets inherited dark blur tokens in nested light subtrees) */
+[data-theme="light"] {
+  --md3e-blur-saturate: 185%;
+  --md3e-blur-brightness: 1.04;
+  --md3e-blur-contrast: 1.03;
+
+  --md3e-blur-surface-alpha: 74%;
+  --md3e-blur-elevated-alpha: 80%;
+  --md3e-blur-accent-alpha: 70%;
+  --md3e-blur-scrim-alpha: 44%;
 
   --md3e-specular-tint: var(--md-sys-color-surface-container-lowest);
   --md3e-specular-alpha: 24%;
@@ -40,13 +55,13 @@
 
 /* Dark Mode Optical Lift: vibrant refraction + subtle catchlight rim */
 [data-theme="dark"] {
-  --md-sys-blur-saturate: 190%;
-  --md-sys-blur-brightness: 1.12;
-  --md-sys-blur-contrast: 1.06;
+  --md3e-blur-saturate: 190%;
+  --md3e-blur-brightness: 1.12;
+  --md3e-blur-contrast: 1.06;
 
-  --md-sys-blur-surface-alpha: 66%;
-  --md-sys-blur-elevated-alpha: 72%;
-  --md-sys-blur-accent-alpha: 64%;
+  --md3e-blur-surface-alpha: 66%;
+  --md3e-blur-elevated-alpha: 72%;
+  --md3e-blur-accent-alpha: 64%;
 
   --md3e-specular-tint: var(--md-sys-color-on-surface);
   --md3e-specular-alpha: 18%;
@@ -54,13 +69,13 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --md-sys-blur-saturate: 190%;
-    --md-sys-blur-brightness: 1.12;
-    --md-sys-blur-contrast: 1.06;
+    --md3e-blur-saturate: 190%;
+    --md3e-blur-brightness: 1.12;
+    --md3e-blur-contrast: 1.06;
 
-    --md-sys-blur-surface-alpha: 66%;
-    --md-sys-blur-elevated-alpha: 72%;
-    --md-sys-blur-accent-alpha: 64%;
+    --md3e-blur-surface-alpha: 66%;
+    --md3e-blur-elevated-alpha: 72%;
+    --md3e-blur-accent-alpha: 64%;
 
     --md3e-specular-tint: var(--md-sys-color-on-surface);
     --md3e-specular-alpha: 18%;
@@ -78,56 +93,56 @@
   --md3e-blur-tint: var(--md-sys-color-surface-container);
   --md3e-blur-fallback: var(--md-sys-color-surface-container);
   --md3e-blur-fg: var(--md-sys-color-on-surface);
-  --md3e-blur-alpha: var(--md-sys-blur-surface-alpha);
-  --md3e-blur-radius: var(--md-sys-blur-md);
+  --md3e-blur-alpha: var(--md3e-blur-surface-alpha);
+  --md3e-blur-radius: var(--md3e-blur-md);
 }
 
 .md3e-blur-surface-low {
   --md3e-blur-tint: var(--md-sys-color-surface-container-low);
   --md3e-blur-fallback: var(--md-sys-color-surface-container-low);
   --md3e-blur-fg: var(--md-sys-color-on-surface);
-  --md3e-blur-alpha: var(--md-sys-blur-surface-alpha);
-  --md3e-blur-radius: var(--md-sys-blur-sm);
+  --md3e-blur-alpha: var(--md3e-blur-surface-alpha);
+  --md3e-blur-radius: var(--md3e-blur-sm);
 }
 
 .md3e-blur-surface-high {
   --md3e-blur-tint: var(--md-sys-color-surface-container-high);
   --md3e-blur-fallback: var(--md-sys-color-surface-container-high);
   --md3e-blur-fg: var(--md-sys-color-on-surface);
-  --md3e-blur-alpha: var(--md-sys-blur-elevated-alpha);
-  --md3e-blur-radius: var(--md-sys-blur-lg);
+  --md3e-blur-alpha: var(--md3e-blur-elevated-alpha);
+  --md3e-blur-radius: var(--md3e-blur-lg);
 }
 
 .md3e-blur-surface-highest {
   --md3e-blur-tint: var(--md-sys-color-surface-container-highest);
   --md3e-blur-fallback: var(--md-sys-color-surface-container-highest);
   --md3e-blur-fg: var(--md-sys-color-on-surface);
-  --md3e-blur-alpha: var(--md-sys-blur-elevated-alpha);
-  --md3e-blur-radius: var(--md-sys-blur-xl);
+  --md3e-blur-alpha: var(--md3e-blur-elevated-alpha);
+  --md3e-blur-radius: var(--md3e-blur-xl);
 }
 
 .md3e-blur-primary {
   --md3e-blur-tint: var(--md-sys-color-primary-container);
   --md3e-blur-fallback: var(--md-sys-color-primary-container);
   --md3e-blur-fg: var(--md-sys-color-on-primary-container);
-  --md3e-blur-alpha: var(--md-sys-blur-accent-alpha);
-  --md3e-blur-radius: var(--md-sys-blur-md);
+  --md3e-blur-alpha: var(--md3e-blur-accent-alpha);
+  --md3e-blur-radius: var(--md3e-blur-md);
 }
 
 .md3e-blur-secondary {
   --md3e-blur-tint: var(--md-sys-color-secondary-container);
   --md3e-blur-fallback: var(--md-sys-color-secondary-container);
   --md3e-blur-fg: var(--md-sys-color-on-secondary-container);
-  --md3e-blur-alpha: var(--md-sys-blur-accent-alpha);
-  --md3e-blur-radius: var(--md-sys-blur-md);
+  --md3e-blur-alpha: var(--md3e-blur-accent-alpha);
+  --md3e-blur-radius: var(--md3e-blur-md);
 }
 
 .md3e-blur-tertiary {
   --md3e-blur-tint: var(--md-sys-color-tertiary-container);
   --md3e-blur-fallback: var(--md-sys-color-tertiary-container);
   --md3e-blur-fg: var(--md-sys-color-on-tertiary-container);
-  --md3e-blur-alpha: var(--md-sys-blur-accent-alpha);
-  --md3e-blur-radius: var(--md-sys-blur-md);
+  --md3e-blur-alpha: var(--md3e-blur-accent-alpha);
+  --md3e-blur-radius: var(--md3e-blur-md);
 }
 
 .md3e-blur-inverse {
@@ -135,24 +150,24 @@
   --md3e-blur-fallback: var(--md-sys-color-inverse-surface);
   --md3e-blur-fg: var(--md-sys-color-inverse-on-surface);
   --md3e-specular-tint: var(--md-sys-color-inverse-on-surface);
-  --md3e-blur-alpha: var(--md-sys-blur-elevated-alpha);
-  --md3e-blur-radius: var(--md-sys-blur-md);
+  --md3e-blur-alpha: var(--md3e-blur-elevated-alpha);
+  --md3e-blur-radius: var(--md3e-blur-md);
 }
 
 .md3e-blur-scrim {
   --md3e-blur-tint: var(--md-sys-color-scrim);
   --md3e-blur-fallback: color-mix(in oklab, var(--md-sys-color-scrim) 52%, transparent);
   --md3e-blur-fg: inherit;
-  --md3e-blur-alpha: var(--md-sys-blur-scrim-alpha);
-  --md3e-blur-radius: var(--md-sys-blur-sm);
+  --md3e-blur-alpha: var(--md3e-blur-scrim-alpha);
+  --md3e-blur-radius: var(--md3e-blur-sm);
 }
 
 /* Radius Intensity Modifiers */
-.md3e-blur--xs { --md3e-blur-radius: var(--md-sys-blur-xs); }
-.md3e-blur--sm { --md3e-blur-radius: var(--md-sys-blur-sm); }
-.md3e-blur--md { --md3e-blur-radius: var(--md-sys-blur-md); }
-.md3e-blur--lg { --md3e-blur-radius: var(--md-sys-blur-lg); }
-.md3e-blur--xl { --md3e-blur-radius: var(--md-sys-blur-xl); }
+.md3e-blur--xs { --md3e-blur-radius: var(--md3e-blur-xs); }
+.md3e-blur--sm { --md3e-blur-radius: var(--md3e-blur-sm); }
+.md3e-blur--md { --md3e-blur-radius: var(--md3e-blur-md); }
+.md3e-blur--lg { --md3e-blur-radius: var(--md3e-blur-lg); }
+.md3e-blur--xl { --md3e-blur-radius: var(--md3e-blur-xl); }
 
 /* ----------------------------------------------------------------------------
  * Solid Baseline (No Backdrop Blur Support Fallback)
@@ -181,9 +196,9 @@
  * Activated ONLY when `[data-studio-profile="personal-studio"]` is present.
  * -------------------------------------------------------------------------- */
 [data-studio-profile="personal-studio"] {
-  --md-sys-blur-saturate: var(--md-studio-glass-saturate, 190%);
-  --md-sys-blur-brightness: var(--md-studio-glass-brightness, 1.10);
-  --md-sys-blur-contrast: var(--md-studio-glass-contrast, 1.05);
+  --md3e-blur-saturate: var(--md-studio-glass-saturate, 190%);
+  --md3e-blur-brightness: var(--md-studio-glass-brightness, 1.10);
+  --md3e-blur-contrast: var(--md-studio-glass-contrast, 1.05);
   --md3e-specular-alpha: var(--md-studio-specular-alpha, 18%);
   --md-studio-hdr-boost: 35%;
   dynamic-range-limit: standard;
@@ -256,19 +271,19 @@
   ):where(:not([class*="md3e-shape"])) {
     background-color: color-mix(
       in oklab,
-      var(--md3e-blur-tint, var(--md-sys-color-surface-container)) var(--md3e-blur-alpha, var(--md-sys-blur-surface-alpha)),
+      var(--md3e-blur-tint, var(--md-sys-color-surface-container)) var(--md3e-blur-alpha, var(--md3e-blur-surface-alpha)),
       transparent
     );
     -webkit-backdrop-filter:
-      blur(var(--md3e-blur-radius, var(--md-sys-blur-md)))
-      saturate(var(--md-sys-blur-saturate, 185%))
-      brightness(var(--md-sys-blur-brightness, 1.04))
-      contrast(var(--md-sys-blur-contrast, 1.03));
+      blur(var(--md3e-blur-radius, var(--md3e-blur-md)))
+      saturate(var(--md3e-blur-saturate, 185%))
+      brightness(var(--md3e-blur-brightness, 1.04))
+      contrast(var(--md3e-blur-contrast, 1.03));
     backdrop-filter:
-      blur(var(--md3e-blur-radius, var(--md-sys-blur-md)))
-      saturate(var(--md-sys-blur-saturate, 185%))
-      brightness(var(--md-sys-blur-brightness, 1.04))
-      contrast(var(--md-sys-blur-contrast, 1.03));
+      blur(var(--md3e-blur-radius, var(--md3e-blur-md)))
+      saturate(var(--md3e-blur-saturate, 185%))
+      brightness(var(--md3e-blur-brightness, 1.04))
+      contrast(var(--md3e-blur-contrast, 1.03));
     box-shadow:
       inset 0 1px 0 0 var(--md3e-specular-rim, color-mix(in oklab, var(--md3e-specular-tint, var(--md-sys-color-on-surface)) var(--md3e-specular-alpha, 18%), transparent)),
       inset 0 0 0 1px color-mix(in oklab, var(--md3e-specular-tint, var(--md-sys-color-on-surface)) calc(var(--md3e-specular-alpha, 18%) * 0.42), transparent),
@@ -278,11 +293,11 @@
   :where(.md3e-blur-scrim) {
     background-color: color-mix(
       in oklab,
-      var(--md3e-blur-tint, var(--md-sys-color-scrim)) var(--md3e-blur-alpha, var(--md-sys-blur-scrim-alpha)),
+      var(--md3e-blur-tint, var(--md-sys-color-scrim)) var(--md3e-blur-alpha, var(--md3e-blur-scrim-alpha)),
       transparent
     );
-    -webkit-backdrop-filter: blur(var(--md3e-blur-radius, var(--md-sys-blur-sm))) saturate(120%);
-    backdrop-filter: blur(var(--md3e-blur-radius, var(--md-sys-blur-sm))) saturate(120%);
+    -webkit-backdrop-filter: blur(var(--md3e-blur-radius, var(--md3e-blur-sm))) saturate(120%);
+    backdrop-filter: blur(var(--md3e-blur-radius, var(--md3e-blur-sm))) saturate(120%);
   }
 }
 
@@ -358,7 +373,7 @@
       .studio-tuner-panel,
       #studio-tuner-panel,
       .bento-vt-modal
-    ) :where(*:not(.bento-pill-indicator, .bento-rail__indicator, .md3e-seg-indicator)) {
+    ) :where(*:not(.bento-pill-indicator, .bento-rail__indicator)) {
       dynamic-range-limit: standard;
     }
   }

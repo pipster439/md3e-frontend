@@ -7,9 +7,9 @@
 > - **第一轮**：本文档最初列出的 12 项问题（2 项 P1 + 10 项 P2）以及后续排查出的图标防幻觉/FOUT 保护、WAAPI/形态变形动画、Tailwind 动效映射与响应式示例缺陷已在当前版本全部落地修复，并新增 `references/icons.md`、回归测试 `scripts/test_md3e.py` 与静态检查器规则 `MD3E017`–`MD3E021`（完整规则集现涵盖 `MD3E001`–`MD3E022`）。
 > - **第二轮（配色方案 + 异形容器 + 模糊 + 动效 + 桌面优化对齐）**：修复了 `[data-color-variant="vibrant"]` 在暗色下完全无变化、深色模式下 `surface` (`#1C1B1F` N10) 与 `surface-container-low` (`#1D1B20` N10) 阶梯坍塌的问题，改为 `N98 #FEF7FF` / `N6 #141218`；新增纯标准库 CAM16/HCT + MCU `SPEC_2025` 生成器 `scripts/color_to_css.py`、多主题预设 `assets/tokens/md3e-palettes.css`（6 个种子色 × 5 种变体 × 3 档对比度 + `@media (forced-colors: active)`）；移植 AOSP `MaterialShapes.kt` 全部 35 种官方异形容器及 7 边形 `LoadingIndicator` 变形序列至 `scripts/shapes_to_css.py` / `assets/tokens/md3e-shapes.css`；完善动效生成器 `scripts/spring_to_css.py` 与 `assets/tokens/md3e-motion.css`，新增动效 `-bezier` 官方曲线对照驱动与可打断速度继承物理弹簧 `assets/tokens/md3e-spring.js`；明确区分官网无 `md.sys.blur.*` 令牌与 Android 16 系统窗口模糊，新增受保护的 `.md3e-frosted-surface` 与检查器规则 `MD3E022`，并补全桌面多窗格布局、Navigation Rail 折叠/展开及视觉密度（`data-density`）规范。
 > - **当前工具与资产清单**：
->   - **5 个脚本（`scripts/`）**：`color_to_css.py`（支持 `--seed` 与 `--image` 传图取色）、`shapes_to_css.py`、`spring_to_css.py`、`audit_md3e.py`（支持 `--mode=strict` 与 `--mode=desktop-bento`，四级权威规则：`ERROR`/`WARNING`/`INFO` 层 `MD3E001`–`MD3E027` 与 `CUSTOM` 产品扩展层 `MD3E101`–`MD3E104`，含 `data-md3e-exempt="data-view"` 数据视图自动豁免）、`test_md3e.py`。
->   - **8 个令牌与运行时文件（`assets/tokens/`）**：`md3e-tokens.css`、`md3e-palettes.css`、`md3e-blur.css`（带 `@media (prefers-reduced-transparency: reduce)` 自动纯色回退）、`md3e-shapes.css`、`md3e-motion.css`、`md3e-spring.js`、`md3e-morph.js`（AndroidX `RoundedPolygon` + `Morph` 三阶贝塞尔实时形变插值器）、`md3e-dynamic-color.js`（浏览器端上传图片取色 `QuantizerCelebi` + `Score` + `SPEC_2025` 实时换肤）。
->   - **Tailwind 与 Starter 资产**：`assets/tailwind/md3e-theme.css`、`assets/tailwind/tailwind.config.js`、`assets/starter/index.html`、`assets/starter/desktop-bento.html`（Layer 3 Opt-In 产品级桌面端高密度 Bento 仪表盘演示页）。
+>   - **9 个脚本（`scripts/`）**：`audit_md3e.py`（支持 `--mode=strict`、`--mode=desktop-bento` 与 `--mode=personal-studio`，四级权威规则：`ERROR`/`WARNING`/`INFO` 层 `MD3E001`–`MD3E027`、`CUSTOM` 产品扩展层 `MD3E101`–`MD3E104` 与 `MD3E201`–`MD3E204`，含 `data-md3e-exempt="data-view"` 数据视图自动豁免）、`build_components.py`、`color_to_css.py`（支持 `--seed` 与 `--image` 传图取色）、`fetch_fonts.py`、`shapes_to_css.py`、`spring_to_css.py`、`tailwind_to_css.py`（从系统 CSS 令牌确定性生成 Tailwind v4/v3 预设）、`test_md3e.py`、`verify_visual.py`。
+>   - **11 个令牌与运行时文件（`assets/tokens/`）**：`md3e-tokens.css`、`md3e-contrast.css`、`md3e-palettes.css`、`md3e-blur.css`（带 `@media (prefers-reduced-transparency: reduce)` 自动纯色回退）、`md3e-shapes.css`、`md3e-motion.css`、`md3e-spring.js`、`md3e-morph.js`（AndroidX `RoundedPolygon` + `Morph` 三阶贝塞尔实时形变插值器）、`md3e-dynamic-color.js`（浏览器端上传图片取色 `QuantizerCelebi` + `Score` + `SPEC_2025` 实时换肤）、`md3e-studio.css`、`md3e-studio.js`。
+>   - **Tailwind 与 Starter 资产**：`assets/tailwind/md3e-theme.css`、`assets/tailwind/tailwind.config.js`、`assets/starter/index.html`、`assets/starter/minimal.html`、`assets/starter/desktop-bento.html`（Layer 3 Opt-In 产品级桌面端高密度 Bento 仪表盘演示页）。
 > - **第三轮（Web 原生完备度 + 桌面端高密度 Bento 系统升级）**：在 `SKILL.md` 建立上下文预算防溢出机制与 `references/desktop-bento.md` 可选覆写层解耦；新增 `md3e-blur.css`、`md3e-morph.js`，并在 `expressive-recipes.md` / `typography.md` / `starter` 示例中补齐实时贝塞尔形变、100% 自动拉直双实现波浪进度条（SVG + Canvas）、悬浮/停靠双向工具栏、按钮组邻居宽度挤压、可变字体 `GRAD`/`ROND`/`wght` 弹簧过渡及 View Transitions 容器展开配方；随后在交互回归中修复了 `desktop-bento.html` CTA 按钮点击瞬时锐角矩形（`9999px` 过冲负值钳位，规则 `MD3E019`）与取色 Popover 锚定问题。
 > - **第四轮（Official Spec Purification 官方规范纯化与三层架构重构）**：将仓库统一定位为 *"M3 Expressive-inspired Web Design System with verified M3E specifications"*；在 `SKILL.md`、`README.md` 与 `references/` 明确切分 **Layer 1 Official M3E**（6 组语义色彩与 5 种 HCT 动态变体、基线/强调各 15 级排版、10 档圆角与 35 种 `MaterialShapes`、Expressive/Standard 弹簧物理参数）、**Layer 2 Web Implementation**（`md3e-spring.js` / `linear()` 与 Google `OFFICIAL_WEB_CURVES` 同为一等公民、WCAG 2.2 AA `24×24px` 热区底线 `[ERROR]` vs M3 推荐 `48×48px` `[WARNING]`、CSS Mask / wrapper `filter: drop-shadow()`、`in oklab` 中性色混合、`md3e-blur.css` `prefers-reduced-transparency` 回退）、**Layer 3 Opt-In Product Extensions**（将 `desktop-bento.md` 与 `expressive-tactics.md` 从官方强制范畴剥离）；将 `scripts/audit_md3e.py` 重构为 `ERROR` / `WARNING` / `INFO` / `CUSTOM` 四级权威判定（新增 `MD3E024` 对比度/角色配对与 `MD3E025` 单视图多主按钮规则），使 `CUSTOM` 仅在 `--mode=desktop-bento` 激活且不计入 `official_compliance.score`，并加入 `data-md3e-exempt="data-view"` 与 `<canvas>` / 图表 `<svg>` / 2D 轨迹视口 / 统计明细表的自动豁免。
 > - **第五轮（移除旧版 Web Components 依赖与现代化语义组件重构）**：物理删除旧版 Web Component 桥接令牌表与集成文档，全仓清理所有自定义元素标签与外部 CDN 模块加载残留；全面统一至 **“原生语义化 HTML（或 Radix UI / Base UI 无样式原语）+ MD3E CSS Tokens / Tailwind + 原生 JS 运行时引擎”** 范式；同步升级 `audit_md3e.py` 与 `test_md3e.py`（将 `MD3E020` 升级为禁止遗留自定义元素且校验原生 ARIA 状态与 `tabindex` 契约，新增 `MD3E026` 检查 MD3E Token 基类与修饰类完整绑定）。
@@ -36,7 +36,7 @@ P1 表示应优先修复、可能直接影响可读性或错误放行；P2 表�
 
 ### 1. 暗色高对比度把容器与内容变成同色
 
-位置：[md3e-tokens.css:478](C:/Users/ROG/.gemini/config/skills/md3e-frontend/assets/tokens/md3e-tokens.css:478)。
+位置：[md3e-tokens.css](assets/tokens/md3e-tokens.css)。
 
 `prefers-contrast: more` 内的 `:root` 将 `primary-container` 改为 P90；后面的暗色分支没有恢复这个角色，也没有同步改其 `on-` 角色。因此显式暗色与高对比度同时启用时，实际计算结果为：
 
@@ -48,7 +48,7 @@ P1 表示应优先修复、可能直接影响可读性或错误放行；P2 表�
 
 ### 2. 大文本门槛将 pt 错写为 px
 
-位置：[accessibility.md:11](C:/Users/ROG/.gemini/config/skills/md3e-frontend/references/accessibility.md:11)。
+位置：[accessibility.md](references/accessibility.md)。
 
 当前把 `18px+` 或 `14px bold` 视为大文本，允许仅 3:1 对比度。WCAG 的门槛是 18pt 常规或 14pt 粗体，对应约 24 CSS px 或 18.67 CSS px。当前规则会把不少普通正文和按钮标签错误放行。
 
@@ -58,7 +58,7 @@ P1 表示应优先修复、可能直接影响可读性或错误放行；P2 表�
 
 ### 3. 跟随系统暗色仅改变浏览器外观，未切换角色
 
-位置：[md3e-tokens.css:414](C:/Users/ROG/.gemini/config/skills/md3e-frontend/assets/tokens/md3e-tokens.css:414)。
+位置：[md3e-tokens.css](assets/tokens/md3e-tokens.css)。
 
 系统暗色分支只有 `color-scheme: dark`，真正的颜色变量仅在 `[data-theme="dark"]` 生效。这与技能入口“可留给 prefers-color-scheme”及颜色参考中的承诺不一致。
 
@@ -66,7 +66,7 @@ P1 表示应优先修复、可能直接影响可读性或错误放行；P2 表�
 
 ### 4. 一律禁止 duration/easing 会拒绝官方 Web 实现
 
-位置：[motion.md:80](C:/Users/ROG/.gemini/config/skills/md3e-frontend/references/motion.md:80)、[audit_md3e.py:244](C:/Users/ROG/.gemini/config/skills/md3e-frontend/scripts/audit_md3e.py:244)。
+位置：[motion.md](references/motion.md)、[audit_md3e.py](scripts/audit_md3e.py)。
 
 官网明确允许在无中断、无手势的 Web 动画中使用模拟弹簧的曲线，并提供曲线和时长表。当前检查器把官方 expressive fast spatial 的 `350ms cubic-bezier(0.42, 1.67, 0.21, 0.90)` 判为 MD3E004 error。
 
@@ -74,7 +74,7 @@ P1 表示应优先修复、可能直接影响可读性或错误放行；P2 表�
 
 ### 5. 把官方建议与可定制项写成绝对禁令
 
-位置：[SKILL.md:37](C:/Users/ROG/.gemini/config/skills/md3e-frontend/SKILL.md:37)、[components.md:64](C:/Users/ROG/.gemini/config/skills/md3e-frontend/references/components.md:64)。
+位置：[SKILL.md](SKILL.md)、[components.md](references/components.md)。
 
 两例已经官网核实：
 
@@ -85,7 +85,7 @@ P1 表示应优先修复、可能直接影响可读性或错误放行；P2 表�
 
 ### 6. Split button 与 connected group 示例缺少官方间距和形状行为
 
-位置：[expressive-recipes.md:136](C:/Users/ROG/.gemini/config/skills/md3e-frontend/references/components/expressive-recipes.md:136)、[expressive-recipes.md:230](C:/Users/ROG/.gemini/config/skills/md3e-frontend/references/components/expressive-recipes.md:230)。
+位置：[expressive-recipes.md](references/components/expressive-recipes.md)。
 
 两个示例都主要使用外层连续容器、裁剪和 1px 分隔线。Split button 没有两个按钮之间的 2dp 空隙及内部圆角变化；connected group 没有 2dp 间距，也没有选中/按压时的形状变化。starter 重复了同一做法。
 
@@ -93,7 +93,7 @@ P1 表示应优先修复、可能直接影响可读性或错误放行；P2 表�
 
 ### 7. 五档按钮尺寸在早期示例和旧版桥接层中没有完整落实
 
-位置：[starter/index.html:134](C:/Users/ROG/.gemini/config/skills/md3e-frontend/assets/starter/index.html:134)（以及早期旧版自定义元素桥接表，**已在第五轮物理移除**）。
+位置：[starter/index.html](assets/starter/index.html)（以及早期旧版自定义元素桥接表，**已在第五轮物理移除**）。
 
 浏览器实测：starter 的 XS、S 都是 48px 高。原因是直接在有背景的按钮上设置 `min-height:48px`，覆盖了 32px、40px 的视觉高度。应保持视觉容器高度，再扩展透明命中区。
 
@@ -103,7 +103,7 @@ P1 表示应优先修复、可能直接影响可读性或错误放行；P2 表�
 
 ### 8. 状态层 color-mix 使用无效权重，悬停反馈失效
 
-位置：[expressive-recipes.md:75](C:/Users/ROG/.gemini/config/skills/md3e-frontend/references/components/expressive-recipes.md:75)、同文件 199、263 行。
+位置：[expressive-recipes.md](references/components/expressive-recipes.md)。
 
 `color-mix(... currentColor 0.08, ...)` 使用了数值而非百分比；把数值 opacity 变量直接放在这个位置同样无效。浏览器 `CSS.supports` 对该表达式返回 false，声明会被忽略。
 
@@ -111,7 +111,7 @@ P1 表示应优先修复、可能直接影响可读性或错误放行；P2 表�
 
 ### 9. FAB menu 关闭后仍保留不可见的键盘焦点
 
-位置：[expressive-recipes.md:343](C:/Users/ROG/.gemini/config/skills/md3e-frontend/references/components/expressive-recipes.md:343)、同文件 390 行附近的事件处理。
+位置：[expressive-recipes.md](references/components/expressive-recipes.md)。
 
 关闭逻辑只有 opacity、pointer-events 与 aria-hidden。它们不会让内部原生按钮退出 Tab 顺序；于是焦点可进入隐藏菜单。代码也没有 Escape 关闭及焦点恢复，40×40 的 mini 按钮没有扩展命中区。
 
@@ -119,13 +119,13 @@ P1 表示应优先修复、可能直接影响可读性或错误放行；P2 表�
 
 ### 10. Starter 早期文本框闭合错误使滑块进入未显示的内容
 
-位置：[starter/index.html:485](C:/Users/ROG/.gemini/config/skills/md3e-frontend/assets/starter/index.html:485)（初版审查快照；第五轮已整体重构为原生 `<div class="md3e-text-field">` + `<input>` 与原生滑动条，彻底根除自定义标签错配风险）。
+位置：[starter/index.html](assets/starter/index.html)（初版审查快照；第五轮已整体重构为原生 `<div class="md3e-text-field">` + `<input>` 与原生滑动条，彻底根除自定义标签错配风险）。
 
 早期遗留自定义文本框标签曾被错误的闭合标签关闭，导致浏览器实际 DOM 中后续 slider 成为文本框的后代，可访问性树中未出现 Volume slider。现已全面替换为原生语义 `<input>`、`role="switch"` 与 `<dialog>`，并修复了 Wi-Fi 与 Notifications 的可访问名称一致问题。
 
 ### 11. 自动检查器的零问题结果不能证明合规
 
-位置：[audit_md3e.py:157](C:/Users/ROG/.gemini/config/skills/md3e-frontend/scripts/audit_md3e.py:157)、[audit_md3e.py:380](C:/Users/ROG/.gemini/config/skills/md3e-frontend/scripts/audit_md3e.py:380)。
+位置：[audit_md3e.py](scripts/audit_md3e.py)。
 
 本次运行 `python scripts/audit_md3e.py assets --json`，扫描 6 文件，结果 error=0、warn=0、info=0。独立样本却确认：
 
@@ -140,7 +140,7 @@ P1 表示应优先修复、可能直接影响可读性或错误放行；P2 表�
 
 ### 12. Loader 把空间弹簧同时用于颜色，并意外引入延迟
 
-位置：[starter/index.html:272](C:/Users/ROG/.gemini/config/skills/md3e-frontend/assets/starter/index.html:272)、[expressive-recipes.md:427](C:/Users/ROG/.gemini/config/skills/md3e-frontend/references/components/expressive-recipes.md:427)。
+位置：[starter/index.html](assets/starter/index.html)、[expressive-recipes.md](references/components/expressive-recipes.md)。
 
 同一组 keyframes 同时改变 transform、border-radius 和 background，并统一使用 spatial 曲线。这不符合空间变化与颜色效果分用 spatial/effects 的规则。
 

@@ -43,16 +43,24 @@
   pointer-events: none;
   transition: opacity var(--md-sys-motion-fast-effects);
 }
-.optical-card:hover::after { opacity: var(--md-sys-state-hover-state-layer-opacity); }
-.optical-card:focus-visible::after { opacity: var(--md-sys-state-focus-state-layer-opacity); }
-.optical-card:active::after { opacity: var(--md-sys-state-pressed-state-layer-opacity); }
-.optical-card:active { transform: scale(0.98); }
+.optical-card:hover:not(:disabled):not([aria-disabled="true"])::after { opacity: var(--md-sys-state-hover-state-layer-opacity); }
+.optical-card:focus-visible:not(:disabled):not([aria-disabled="true"])::after { opacity: var(--md-sys-state-focus-state-layer-opacity); }
+.optical-card:active:not(:disabled):not([aria-disabled="true"])::after { opacity: var(--md-sys-state-pressed-state-layer-opacity); }
+.optical-card:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.98); }
 .optical-card--elevated {
   background: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface);
   box-shadow: var(--md-sys-elevation-level1);
 }
-.optical-card--elevated:hover { box-shadow: var(--md-sys-elevation-level2); }
+.optical-card--elevated:hover:not(:disabled):not([aria-disabled="true"]) { box-shadow: var(--md-sys-elevation-level2); }
+.optical-card:disabled,
+.optical-card[aria-disabled="true"] {
+  background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-container-opacity) * 100%), transparent);
+  color: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-content-opacity) * 100%), transparent);
+  box-shadow: var(--md-sys-elevation-level0);
+  cursor: default;
+  pointer-events: none;
+}
 .optical-card--filled {
   background: var(--md-sys-color-surface-container-highest);
   color: var(--md-sys-color-on-surface);

@@ -53,6 +53,7 @@ md3e-frontend/
 │   │   └── tailwind.config.js               # Tailwind CSS v3 theme extension
 │   └── tokens/
 │       ├── md3e-tokens.css                  # Core design tokens (47 semantic roles, 30 type styles, 10 shapes)
+│       ├── md3e-contrast.css                # WCAG AAA / high-contrast token overrides
 │       ├── md3e-palettes.css                # Precomputed tonal palettes & seed overrides
 │       ├── md3e-shapes.css                  # 35 AndroidX MaterialShapes CSS mask definitions
 │       ├── md3e-motion.css                  # Sampled linear() physical spring motion tokens
@@ -86,8 +87,11 @@ md3e-frontend/
 └── scripts/
     ├── audit_md3e.py                        # 4-tier deterministic auditor (ERROR/WARNING/INFO/CUSTOM)
     ├── build_components.py                  # Rebuild assets/components/md3e-components.css bundle
+    ├── color_to_css.py                      # HCT / SPEC_2025 tonal palette & token CSS generator
     ├── fetch_fonts.py                       # Download/refresh self-hosted WOFF2 fonts & md3e-fonts.css
+    ├── shapes_to_css.py                     # 35 AndroidX MaterialShapes CSS mask generator
     ├── spring_to_css.py                     # Harmonic oscillator physics-to-CSS generator
+    ├── tailwind_to_css.py                   # Deterministic Tailwind v4 & v3 preset generator (321 tokens)
     ├── test_md3e.py                         # Unit & compliance test suite
     └── verify_visual.py                     # Offline Playwright font/CJK/component visual verifier
 ```
@@ -197,10 +201,13 @@ Use the copy-ready zero-dependency semantic HTML/CSS/JS recipes in [`references/
 
 ### 5. Tailwind CSS Support
 
-#### Tailwind v4 (`@theme`)
-Import `assets/tokens/md3e-tokens.css` and `assets/tailwind/md3e-theme.css` (see [integration.md](references/integration.md) for Tailwind v3/v4, MUI, Ant Design, and custom token coexistence & conflict avoidance):
+#### Tailwind v4 (`@theme inline`)
+Import `assets/tokens/md3e-tokens.css`, `assets/tokens/md3e-motion.css` (and optionally `assets/tokens/md3e-shapes.css` if using `mask-md-*` utilities) before `assets/tailwind/md3e-theme.css` (generated from system tokens by `scripts/tailwind_to_css.py`; see [integration.md](references/integration.md) for Tailwind v3/v4, MUI, Ant Design, and custom token coexistence & conflict avoidance):
 ```css
 @import "./assets/tokens/md3e-tokens.css";
+@import "./assets/tokens/md3e-motion.css";
+/* Optional: required only if using mask-md-* shape utilities */
+@import "./assets/tokens/md3e-shapes.css";
 @import "./assets/tailwind/md3e-theme.css";
 ```
 
@@ -209,9 +216,9 @@ Use `assets/tailwind/tailwind.config.js`:
 ```javascript
 module.exports = require('./assets/tailwind/tailwind.config.js');
 ```
-Now use MD3E utility classes directly:
+Now use MD3E utility classes directly (keeping the 40dp Small button visual height while extending the accessible 48dp hit target via `before:`):
 ```html
-<button type="button" class="bg-md-primary text-md-on-primary rounded-md-full px-4 h-10 min-h-[48px]">
+<button type="button" class="relative inline-flex items-center justify-center h-10 px-md-4 before:content-[''] before:absolute before:inset-x-0 before:-inset-y-1 before:min-h-md-touch before:min-w-md-touch bg-md-primary text-md-on-primary rounded-md-full font-md-plain text-md-label-large-emphasized transition-[border-radius,transform] duration-md-fast-spatial ease-md-fast-spatial">
   Confirm
 </button>
 ```

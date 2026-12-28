@@ -630,7 +630,10 @@ class CrossReferenceAndStructuralTests(unittest.TestCase):
             thumb_widths = thumb_decls.get("width", []) + thumb_decls.get("inline-size", [])
             thumb_heights = thumb_decls.get("height", []) + thumb_decls.get("block-size", [])
             self.assertIn("4px", thumb_widths, f"{cls_name} thumb must use 4px vertical bar handle width")
-            self.assertIn("44px", thumb_heights, f"{cls_name} thumb must use 44px vertical bar handle height")
+            self.assertTrue(
+                any("44px" in h for h in thumb_heights),
+                f"{cls_name} thumb must default to 44px vertical bar handle height (got {thumb_heights})",
+            )
 
         # 2. Fixed .fab-menu-container sets pointer-events: none to prevent hit-traps
         fab_wrap_fixed = [
@@ -1868,11 +1871,12 @@ class DualSkillAndDesktopChoreographyTests(unittest.TestCase):
             "nav-rail__label",
             "nav-rail__indicator",
             "viewFadeSpring",
-            "md3e-seg-indicator",
-            "attachSpringSegmentedIndicator",
+            "btn-group__item",
+            "btn-group--squeeze",
             "createSpringAnimator",
         ):
             self.assertIn(snippet, index_html)
+        self.assertNotIn("md3e-seg-indicator", index_html)
 
         # Preserve prior slider & FAB menu red-line fixes
         self.assertIn('id="wavy-progress-slider"', index_html)
@@ -3229,7 +3233,7 @@ console.log(JSON.stringify({ postStopCalls, pressedAfterKeyboardClick, remaining
         # 4. Flexible min-height + padding + wrapping instead of fixed heights
         self.assertRegex(button_css, r"\.md3e-btn\s*\{[^}]*min-height:\s*var\(--md-btn-h\)")
         self.assertRegex(button_css, r"\.split-btn__action,\s*\.split-btn__trigger\s*\{[^}]*min-height:\s*var\(--md3e-control-h,\s*40px\)")
-        self.assertRegex(button_css, r"\.btn-group__item\s*\{[^}]*min-height:\s*var\(--md3e-control-h,\s*40px\)")
+        self.assertRegex(button_css, r"\.btn-group__item\s*\{[^}]*min-height:\s*var\(--md-btn-group-h,\s*var\(--md3e-control-h,\s*40px\)\)")
         self.assertRegex(button_css, r"\.squeeze-btn\s*\{[^}]*min-height:\s*40px;")
         self.assertRegex(button_css, r"\.toggle-btn\s*\{[^}]*min-height:\s*var\(--md3e-control-h,\s*40px\)")
         self.assertRegex(fab_css, r"\.fab-menu__item\s*\{[^}]*min-height:\s*56px;")
@@ -4385,6 +4389,282 @@ class FetchFontsAndPreloadTest(unittest.TestCase):
 
             self.assertFalse((out_dir / "google-sans-flex-latin-ext.woff2").exists())
             self.assertFalse((out_dir / "google-sans-flex-latin.woff2").exists())
+
+
+class AlignOfficialSpecRegressionTests(unittest.TestCase):
+    """Regression coverage for the 8 bundled 'Align with MD3E Official Spec' improvements."""
+
+    def test_item1_auditor_hardening_all_fixes(self) -> None:
+        # 1. File-name token bypass removed: md3e-custom-page.css produces identical findings to custom-page.css
+        bad_css = ".hero { background: #ff0000; color: #ff0000; transition: transform 300ms ease-in-out var(--delay); }"
+        f_plain = sorted(f.code for f in audit_md3e.Checker(pathlib.Path("custom-page.css")).run(bad_css))
+        f_md3e = sorted(f.code for f in audit_md3e.Checker(pathlib.Path("md3e-custom-page.css")).run(bad_css))
+        self.assertEqual(f_plain, f_md3e)
+        self.assertIn("MD3E001", f_md3e)
+        self.assertIn("MD3E004", f_md3e)
+        self.assertIn("MD3E024", f_md3e)
+
+        # 2. MD3E004: unapproved var() with ease-in-out is flagged; approved motion var is allowed
+        bad_motion = ".box { transition: transform var(--my-speed) ease-in-out; } @media (prefers-reduced-motion: reduce) { .box { transition: none; } }"
+        self.assertIn("MD3E004", [f.code for f in audit_md3e.Checker(pathlib.Path("m.css")).run(bad_motion)])
+        good_motion = ".box { transition: transform var(--md-sys-motion-fast-spatial); } @media (prefers-reduced-motion: reduce) { .box { transition: none; } }"
+        self.assertNotIn("MD3E004", [f.code for f in audit_md3e.Checker(pathlib.Path("m.css")).run(good_motion)])
+
+        # 3. MD3E024: same-role, container-on-container, rgb/hsl/named colors, and rem/em/pt font-size
+        same_role = ".x { background: var(--md-sys-color-primary); color: var(--md-sys-color-primary); }"
+        self.assertIn("MD3E024", [f.code for f in audit_md3e.Checker(pathlib.Path("c.css")).run(same_role)])
+        container_pair = ".x { background: var(--md-sys-color-surface-container); color: var(--md-sys-color-primary-container); }"
+        self.assertIn("MD3E024", [f.code for f in audit_md3e.Checker(pathlib.Path("c.css")).run(container_pair)])
+        rgb_low = ".x { background: rgb(255, 255, 255); color: hsl(0, 0%, 85%); font-size: 1rem; }"
+        self.assertIn("MD3E024", [f.code for f in audit_md3e.Checker(pathlib.Path("c.css")).run(rgb_low)])
+        named_low = ".x { background: white; color: lightgray; font-size: 12pt; }"
+        self.assertIn("MD3E024", [f.code for f in audit_md3e.Checker(pathlib.Path("c.css")).run(named_low)])
+
+        # 4. MD3E022: empty @media (prefers-reduced-transparency: reduce) block is rejected
+        empty_rt = ".glass { backdrop-filter: blur(12px); } @media (prefers-reduced-transparency: reduce) { .glass { } }"
+        self.assertIn("MD3E022", [f.code for f in audit_md3e.Checker(pathlib.Path("g.css")).run(empty_rt)])
+        valid_rt = ".glass { backdrop-filter: blur(12px); } @media (prefers-reduced-transparency: reduce) { .glass { backdrop-filter: none; } }"
+        self.assertNotIn("MD3E022", [f.code for f in audit_md3e.Checker(pathlib.Path("g.css")).run(valid_rt)])
+
+        # 5. MD3E005: outline-style: none flagged, while :focus:not(:focus-visible) reset is exempted
+        bad_outline = ".btn:focus { outline-style: none; }"
+        self.assertIn("MD3E005", [f.code for f in audit_md3e.Checker(pathlib.Path("o.css")).run(bad_outline)])
+        good_reset = ".btn:focus:not(:focus-visible) { outline: none; outline-style: none; }"
+        self.assertNotIn("MD3E005", [f.code for f in audit_md3e.Checker(pathlib.Path("o.css")).run(good_reset)])
+
+        # 6. Multi-line inline style attributes in HTML are audited
+        multiline_html = (
+            "<!doctype html><html><body>"
+            '<div style="\n  background: #ff0000;\n  color: #ff0000;\n">Hi</div>'
+            "</body></html>"
+        )
+        ml_codes = [f.code for f in audit_md3e.Checker(pathlib.Path("ml.html")).run(multiline_html)]
+        self.assertIn("MD3E001", ml_codes)
+        self.assertIn("MD3E024", ml_codes)
+
+        # 7. MD3E101 produces 0 false positives across assets/components/ in desktop-bento mode
+        comp_reports, comp_scanned = audit_md3e.audit([str(ROOT_DIR / "assets" / "components")], [], mode="desktop-bento")
+        self.assertGreater(comp_scanned, 10)
+        m101 = [f for r in comp_reports for f in r.findings if f.code == "MD3E101"]
+        self.assertEqual(m101, [], f"Unexpected MD3E101 false positives in assets/components: {m101}")
+
+    def test_item2_js_spring_settle_matches_python_generator_and_motion_css(self) -> None:
+        node_bin = shutil.which("node")
+        self.assertIsNotNone(node_bin, "Node.js is required to verify md3e-spring.js parity")
+        js_code = """
+import { SPRING_PRESETS, synthesizeSpringLinearCss } from './assets/tokens/md3e-spring.js';
+const out = {};
+for (const [scheme, presets] of Object.entries(SPRING_PRESETS)) {
+  for (const [name, cfg] of Object.entries(presets)) {
+    const res = synthesizeSpringLinearCss(cfg.stiffness, cfg.damping, 36);
+    out[`${scheme}.${name}`] = res.durationMs;
+  }
+}
+out['custom.340_0.76'] = synthesizeSpringLinearCss(340, 0.76, 36).durationMs;
+console.log(JSON.stringify(out));
+"""
+        proc = subprocess.run(
+            [node_bin, "--input-type=module", "-e", js_code],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        js_durations = json.loads(proc.stdout)
+        for (scheme, kind, speed), (damping, stiffness) in spring_to_css.SPRINGS.items():
+            key = f"{scheme}.{speed}-{kind}"
+            expected_ms = spring_to_css.settle_ms(damping, stiffness)
+            self.assertEqual(
+                js_durations[key],
+                expected_ms,
+                f"Duration mismatch for {key}: JS={js_durations[key]} vs Python={expected_ms}",
+            )
+        self.assertEqual(js_durations["custom.340_0.76"], 460)
+        studio_doc = (REFERENCES_DIR / "personal-studio.md").read_text(encoding="utf-8")
+        self.assertIn("`460ms`", studio_doc)
+
+    def test_item3_blur_token_rename_and_theme_cascade_fixes(self) -> None:
+        blur_css = (ROOT_DIR / "assets" / "tokens" / "md3e-blur.css").read_text(encoding="utf-8")
+        tokens_css = TOKENS_CSS.read_text(encoding="utf-8")
+        studio_css = (ROOT_DIR / "assets" / "tokens" / "md3e-studio.css").read_text(encoding="utf-8")
+        index_html = STARTER_HTML.read_text(encoding="utf-8")
+        color_md = (REFERENCES_DIR / "color.md").read_text(encoding="utf-8")
+
+        for text in (blur_css, studio_css, index_html):
+            self.assertNotIn("--md-sys-blur-", text)
+        self.assertIn("--md3e-blur-sm:", blur_css)
+        self.assertIn('[data-theme="light"]', blur_css)
+        self.assertRegex(tokens_css, r"--md-sys-typescale-body-small-emphasized-tracking:\s*0px;")
+        light_block = re.search(r'\[data-theme="light"\]\s*\{([^}]+)\}', tokens_css)
+        self.assertIsNotNone(light_block, "Expected explicit [data-theme='light'] override block in md3e-tokens.css")
+        light_color_roles = re.findall(r"--md-sys-color-[a-z0-9-]+\s*:", light_block.group(1))
+        self.assertEqual(len(light_color_roles), 47, f"Expected all 47 color roles in [data-theme='light'], got {len(light_color_roles)}")
+        self.assertIn("assets/tokens/md3e-tokens.css", color_md)
+
+    def test_item4_component_disabled_state_layers_and_accessibility_guards(self) -> None:
+        components_dir = ROOT_DIR / "assets" / "components"
+        interactive_files = (
+            "button.css", "card.css", "checkbox.css", "datepicker.css", "fab.css",
+            "menu.css", "navigation.css", "select.css", "slider.css", "switch.css",
+            "text-field.css", "toolbar.css",
+        )
+        for fname in interactive_files:
+            css = (components_dir / fname).read_text(encoding="utf-8")
+            self.assertTrue(
+                ":disabled" in css or '[aria-disabled="true"]' in css,
+                f"{fname} must define disabled state rules",
+            )
+            self.assertIn(
+                "--md-sys-state-disabled-content-opacity",
+                css,
+                f"{fname} must use --md-sys-state-disabled-content-opacity",
+            )
+
+        nav_css = (components_dir / "navigation.css").read_text(encoding="utf-8")
+        self.assertIn(".nav-bar__pill::after", nav_css)
+        self.assertNotIn("var(--md-sys-color-on-surface) 8%", nav_css)
+
+        fab_css = (components_dir / "fab.css").read_text(encoding="utf-8")
+        self.assertIn("var(--md-sys-elevation-level4)", fab_css)
+        for idx in (4, 5, 6):
+            self.assertIn(f":nth-last-child({idx})", fab_css)
+
+        for fname in ("progress.css", "sheet.css"):
+            css = (components_dir / fname).read_text(encoding="utf-8")
+            self.assertIn("prefers-reduced-motion: reduce", css, f"{fname} missing reduced-motion block")
+
+    def test_item5_icon_buttons_and_button_groups_alignment(self) -> None:
+        button_css = (ROOT_DIR / "assets" / "components" / "button.css").read_text(encoding="utf-8")
+        # Symmetrical centered ::before hit target on .md3e-btn
+        self.assertRegex(button_css, r"\.md3e-btn::before\s*\{[^}]*top:\s*50%;[^}]*left:\s*50%;[^}]*transform:\s*translate\(-50%,\s*-50%\);")
+        # Default square radius on .md3e-btn--square
+        self.assertRegex(button_css, r"\.md3e-btn--square\s*\{[^}]*border-radius:\s*var\(--md-sys-shape-corner-medium\);")
+        # 5-size & 3-width icon buttons + square toggle
+        for cls in (
+            ".md3e-icon-btn--xs", ".md3e-icon-btn--s", ".md3e-icon-btn--m",
+            ".md3e-icon-btn--l", ".md3e-icon-btn--xl",
+            ".md3e-icon-btn--narrow", ".md3e-icon-btn--default", ".md3e-icon-btn--wide",
+            ".md3e-icon-btn--square",
+        ):
+            self.assertIn(cls, button_css, f"Missing {cls} in button.css")
+        # Default filled icon button uses primary/on-primary; unselected toggle uses surface-container
+        self.assertRegex(button_css, r"\.md3e-icon-btn--filled\s*\{[^}]*background:\s*var\(--md-sys-color-primary\);")
+        self.assertIn('.md3e-icon-btn--filled[aria-pressed="false"]', button_css)
+        # Containerless connected & standard button groups (no .md3e-seg-indicator)
+        self.assertNotIn("md3e-seg-indicator", button_css)
+        self.assertIn(".btn-group--standard", button_css)
+        self.assertIn(".btn-group--xs", button_css)
+        self.assertIn(".btn-group--xl", button_css)
+
+    def test_item6_selection_stylesheets_pure_css_alignment(self) -> None:
+        slider_css = (ROOT_DIR / "assets" / "components" / "slider.css").read_text(encoding="utf-8")
+        checkbox_css = (ROOT_DIR / "assets" / "components" / "checkbox.css").read_text(encoding="utf-8")
+        switch_css = (ROOT_DIR / "assets" / "components" / "switch.css").read_text(encoding="utf-8")
+
+        self.assertIn(".md3e-range--m", slider_css)
+        self.assertIn(".wavy-slider--m", slider_css)
+        self.assertIn("--md3e-slider-cut: 8px", slider_css)
+        self.assertIn("var(--md3e-slider-cut, 8px)", slider_css)
+        fc_slider = slider_css.split("@media (forced-colors: active)", 1)[1]
+        self.assertIn("radial-gradient", fc_slider)
+        self.assertIn("var(--md3e-slider-cut, 8px)", fc_slider)
+
+        self.assertIn(".md3e-checkbox:indeterminate", checkbox_css)
+        self.assertIn("radial-gradient(circle, var(--md3e-checkbox-state-bg, transparent) 0 20px", checkbox_css)
+        self.assertIn("box-shadow: 0 0 0 12px", switch_css)
+        self.assertIn("box-shadow: 0 0 0 8px", switch_css)
+
+    def test_item7_doc_drift_checks_classes_tokens_paths_and_inventory(self) -> None:
+        bundle = COMPONENTS_CSS.read_text(encoding="utf-8")
+        shipped_cls = set(re.findall(r"\.(md3e-[a-z0-9_-]+)", bundle))
+        ignore_names = {
+            "md3e-frontend", "md3e-tokens", "md3e-motion", "md3e-shapes",
+            "md3e-components", "md3e-fonts", "md3e-blur", "md3e-studio",
+            "md3e-palettes", "md3e-contrast", "md3e-spring", "md3e-morph",
+            "md3e-dynamic-color", "md3e-theme",
+        }
+        for rel in (
+            "references/components/selection.md",
+            "references/components/text-input.md",
+            "references/components/containment.md",
+        ):
+            text = (ROOT_DIR / rel).read_text(encoding="utf-8")
+            doc_cls = {
+                c for c in re.findall(r"\b(md3e-[a-z0-9_-]+)\b", text)
+                if not c.endswith(("-css", "-js")) and c not in ignore_names
+            }
+            unshipped = sorted(doc_cls - shipped_cls)
+            self.assertEqual(unshipped, [], f"Unshipped .md3e-* classes in {rel}: {unshipped}")
+
+        shipped_toks: set[str] = set()
+        for tok_file in (ROOT_DIR / "assets" / "tokens").glob("*.css"):
+            shipped_toks.update(re.findall(r"(--md-sys-[a-z0-9-]+)\s*:", tok_file.read_text(encoding="utf-8")))
+        for md in sorted(REFERENCES_DIR.rglob("*.md")):
+            toks = set(re.findall(r"(--md-sys-[a-z0-9-]+)", md.read_text(encoding="utf-8")))
+            unknown = sorted(t for t in toks if t not in shipped_toks and not t.endswith("-"))
+            self.assertEqual(unknown, [], f"Unknown --md-sys-* tokens in {md.relative_to(ROOT_DIR)}: {unknown}")
+
+        for md in sorted(ROOT_DIR.rglob("*.md")):
+            text = md.read_text(encoding="utf-8")
+            self.assertNotRegex(
+                text,
+                r"[A-Za-z]:/Users/|/Users/[a-zA-Z0-9._-]+/",
+                f"Local OS path found in {md.relative_to(ROOT_DIR)}",
+            )
+
+        audit_doc = OFFICIAL_AUDIT_MD.read_text(encoding="utf-8")
+        readme_doc = README_MD.read_text(encoding="utf-8")
+        scripts_count = len(list((ROOT_DIR / "scripts").glob("*.py")))
+        tokens_count = len(list((ROOT_DIR / "assets" / "tokens").iterdir()))
+        self.assertIn(f"**{scripts_count} 个脚本", audit_doc)
+        self.assertIn(f"**{tokens_count} 个令牌与运行时文件", audit_doc)
+        for script_name in ("color_to_css.py", "shapes_to_css.py", "tailwind_to_css.py"):
+            self.assertIn(script_name, readme_doc)
+            self.assertIn(script_name, audit_doc)
+
+    def test_item8_tailwind_presets_generated_complete_and_idempotent(self) -> None:
+        theme_css = (ROOT_DIR / "assets" / "tailwind" / "md3e-theme.css").read_text(encoding="utf-8")
+        config_js = (ROOT_DIR / "assets" / "tailwind" / "tailwind.config.js").read_text(encoding="utf-8")
+        readme = README_MD.read_text(encoding="utf-8")
+        tw_doc = (REFERENCES_DIR / "tailwind.md").read_text(encoding="utf-8")
+
+        self.assertIn("@theme inline {", theme_css)
+        self.assertIn("@theme {", theme_css)
+        self.assertIn("@theme inline {", tw_doc)
+
+        # Static min-width M3E window size class breakpoints (not upper-bound token values)
+        expected_breakpoints = (
+            ("md-compact", "0px"),
+            ("md-medium", "600px"),
+            ("md-expanded", "840px"),
+            ("md-large", "1200px"),
+            ("md-xlarge", "1600px"),
+        )
+        for key, min_width in expected_breakpoints:
+            self.assertIn(f"--breakpoint-{key}: {min_width};", theme_css)
+            self.assertIn(f"'{key}': '{min_width}',", config_js)
+
+        # 100% coverage of all --md-sys-* tokens across tokens, motion, shapes
+        expected_tokens: set[str] = set()
+        for rel in ("assets/tokens/md3e-tokens.css", "assets/tokens/md3e-motion.css", "assets/tokens/md3e-shapes.css"):
+            expected_tokens.update(re.findall(r"(--md-sys-[a-z0-9-]+)\s*:", (ROOT_DIR / rel).read_text(encoding="utf-8")))
+        css_refs = set(re.findall(r"var\((--md-sys-[a-z0-9-]+)\)", theme_css))
+        js_refs = set(re.findall(r"var\((--md-sys-[a-z0-9-]+)\)", config_js))
+        self.assertEqual(expected_tokens - css_refs, set(), "md3e-theme.css missing system tokens")
+        self.assertEqual(expected_tokens - js_refs, set(), "tailwind.config.js missing system tokens")
+
+        # Generator --check confirms zero drift & idempotency
+        proc = subprocess.run(
+            [sys.executable, str(ROOT_DIR / "scripts" / "tailwind_to_css.py"), "--check"],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 0, f"tailwind_to_css.py --check failed: {proc.stderr}")
+
+        # README imports md3e-motion.css and does not use h-10 min-h-[48px]
+        self.assertIn('@import "./assets/tokens/md3e-motion.css";', readme)
+        self.assertNotIn("h-10 min-h-[48px]", readme)
 
 
 if __name__ == "__main__":

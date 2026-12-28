@@ -44,6 +44,16 @@
   flex-shrink: 0;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .md3e-loading-indicator__svg,
+  .md3e-loading-indicator__path,
+  .md3e-wavy-progress,
+  .md3e-wavy-ring {
+    animation: none;
+    transition: none;
+  }
+}
+
 @media (forced-colors: active) {
   .md3e-wavy__track {
     stroke: CanvasText;

@@ -113,15 +113,22 @@
   color: var(--md-sys-color-on-secondary-container);
   --md-sys-icon-fill: 1;
 }
-.toolbar-btn:hover {
+.toolbar-btn:hover:not(:disabled):not([aria-disabled="true"]) {
   color: var(--md-sys-color-on-surface);
 }
-.toolbar-btn[aria-pressed="true"]:hover {
+.toolbar-btn[aria-pressed="true"]:hover:not(:disabled):not([aria-disabled="true"]) {
   color: var(--md-sys-color-on-secondary-container);
 }
-.toolbar-btn:hover::after { opacity: var(--md-sys-state-hover-state-layer-opacity); }
-.toolbar-btn:focus-visible::after { opacity: var(--md-sys-state-focus-state-layer-opacity); }
-.toolbar-btn:active::after { opacity: var(--md-sys-state-pressed-state-layer-opacity); }
+.toolbar-btn:hover:not(:disabled):not([aria-disabled="true"])::after { opacity: var(--md-sys-state-hover-state-layer-opacity); }
+.toolbar-btn:focus-visible:not(:disabled):not([aria-disabled="true"])::after { opacity: var(--md-sys-state-focus-state-layer-opacity); }
+.toolbar-btn:active:not(:disabled):not([aria-disabled="true"])::after { opacity: var(--md-sys-state-pressed-state-layer-opacity); }
+.toolbar-btn:disabled,
+.toolbar-btn[aria-disabled="true"] {
+  background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-container-opacity) * 100%), transparent);
+  color: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-content-opacity) * 100%), transparent);
+  cursor: default;
+  pointer-events: none;
+}
 .toolbar-btn:focus-visible {
   outline: var(--md-sys-focus-ring-width) solid var(--md-sys-color-secondary);
   outline-offset: var(--md-sys-focus-ring-gap);

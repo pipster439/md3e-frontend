@@ -562,16 +562,16 @@ Standard button groups use explicit inter-button gaps by size (`18px` XS, `12px`
 }
 ```
 
-### 3.3 Tactile Neighbor Width Squeeze (`animateWidth`)
+### 3.3 Tactile Neighbor Width Squeeze (`animateWidth` — Standard Button Group)
 
-In AndroidX Compose M3E (`ButtonGroupDefaults.animateWidth`), pressing or toggling an item expands its width while its **immediate adjacent neighbours compress proportionally**, keeping total group width stable so surrounding UI never jumps:
+In AndroidX Compose M3E (`ButtonGroupDefaults.animateWidth`), pressing or toggling an item in a **Standard** button group expands its width while its **immediate adjacent neighbours compress proportionally**, keeping total group width stable so surrounding UI never jumps (Connected button groups use a 2dp gap without neighbor width shift):
 
 ```css
 .md3e-btn-group--squeeze {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  inline-size: min(100%, 320px);
+  gap: var(--md-sys-spacing-3); /* 12px standard group gap at S (18px XS, 8px M/L/XL) */
+  inline-size: min(100%, 340px);
 }
 
 .md3e-squeeze-item {

@@ -26,6 +26,19 @@
   cursor: pointer;
   touch-action: pan-y;
   --md3e-slider-pct: 50%;
+  --md3e-slider-track-h: 16px;
+  --md3e-slider-track-r: var(--md-sys-shape-corner-small);
+  --md3e-slider-handle-h: 44px;
+  --md3e-slider-thumb-offset: -14px;
+  --md3e-slider-cut: 8px;
+}
+.md3e-range--m,
+.wavy-slider--m {
+  min-height: 52px;
+  --md3e-slider-track-h: 40px;
+  --md3e-slider-track-r: var(--md-sys-shape-corner-medium);
+  --md3e-slider-handle-h: 52px;
+  --md3e-slider-thumb-offset: -6px;
 }
 .wavy-slider:focus-visible,
 .md3e-range:focus-visible {
@@ -35,32 +48,32 @@
 }
 .wavy-slider::-webkit-slider-runnable-track,
 .md3e-range::-webkit-slider-runnable-track {
-  height: 16px;
+  height: var(--md3e-slider-track-h, 16px);
   border: none;
   box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
-  border-radius: var(--md-sys-shape-corner-small);
+  border-radius: var(--md3e-slider-track-r, var(--md-sys-shape-corner-small));
   background:
     radial-gradient(circle at calc(100% - 6px) 50%, var(--md-sys-color-primary) 0 2px, transparent 2.6px),
     linear-gradient(
       to right,
-      var(--md-sys-color-primary) 0 max(0px, calc(var(--md3e-slider-pct, 50%) - 6px)),
-      transparent max(0px, calc(var(--md3e-slider-pct, 50%) - 6px)) min(100%, calc(var(--md3e-slider-pct, 50%) + 6px)),
-      var(--md-sys-color-secondary-container) min(100%, calc(var(--md3e-slider-pct, 50%) + 6px)) 100%
+      var(--md-sys-color-primary) 0 max(0px, calc(var(--md3e-slider-pct, 50%) - var(--md3e-slider-cut, 8px))),
+      transparent max(0px, calc(var(--md3e-slider-pct, 50%) - var(--md3e-slider-cut, 8px))) min(100%, calc(var(--md3e-slider-pct, 50%) + var(--md3e-slider-cut, 8px))),
+      var(--md-sys-color-secondary-container) min(100%, calc(var(--md3e-slider-pct, 50%) + var(--md3e-slider-cut, 8px))) 100%
     );
 }
 .wavy-slider::-moz-range-track,
 .md3e-range::-moz-range-track {
-  height: 16px;
+  height: var(--md3e-slider-track-h, 16px);
   border: none;
   box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
-  border-radius: var(--md-sys-shape-corner-small);
+  border-radius: var(--md3e-slider-track-r, var(--md-sys-shape-corner-small));
   background:
     radial-gradient(circle at calc(100% - 6px) 50%, var(--md-sys-color-primary) 0 2px, transparent 2.6px),
     linear-gradient(
       to right,
-      var(--md-sys-color-primary) 0 max(0px, calc(var(--md3e-slider-pct, 50%) - 6px)),
-      transparent max(0px, calc(var(--md3e-slider-pct, 50%) - 6px)) min(100%, calc(var(--md3e-slider-pct, 50%) + 6px)),
-      var(--md-sys-color-secondary-container) min(100%, calc(var(--md3e-slider-pct, 50%) + 6px)) 100%
+      var(--md-sys-color-primary) 0 max(0px, calc(var(--md3e-slider-pct, 50%) - var(--md3e-slider-cut, 8px))),
+      transparent max(0px, calc(var(--md3e-slider-pct, 50%) - var(--md3e-slider-cut, 8px))) min(100%, calc(var(--md3e-slider-pct, 50%) + var(--md3e-slider-cut, 8px))),
+      var(--md-sys-color-secondary-container) min(100%, calc(var(--md3e-slider-pct, 50%) + var(--md3e-slider-cut, 8px))) 100%
     );
 }
 .wavy-slider::-webkit-slider-thumb,
@@ -68,8 +81,8 @@
   -webkit-appearance: none;
   appearance: none;
   width: 4px;
-  height: 44px;
-  margin-top: -14px;
+  height: var(--md3e-slider-handle-h, 44px);
+  margin-top: var(--md3e-slider-thumb-offset, -14px);
   border: none;
   border-radius: var(--md-sys-shape-corner-full);
   background: var(--md-sys-color-primary);
@@ -80,20 +93,53 @@
 .md3e-range::-moz-range-thumb {
   appearance: none;
   width: 4px;
-  height: 44px;
+  height: var(--md3e-slider-handle-h, 44px);
   border: none;
   border-radius: var(--md-sys-shape-corner-full);
   background: var(--md-sys-color-primary);
   transition: transform var(--md-sys-motion-fast-spatial),
               background-color var(--md-sys-motion-fast-effects);
 }
-.wavy-slider:active::-webkit-slider-thumb,
-.md3e-range:active::-webkit-slider-thumb {
+.wavy-slider:active:not(:disabled):not([aria-disabled="true"])::-webkit-slider-thumb,
+.md3e-range:active:not(:disabled):not([aria-disabled="true"])::-webkit-slider-thumb {
   transform: scaleX(0.6);
 }
-.wavy-slider:active::-moz-range-thumb,
-.md3e-range:active::-moz-range-thumb {
+.wavy-slider:active:not(:disabled):not([aria-disabled="true"])::-moz-range-thumb,
+.md3e-range:active:not(:disabled):not([aria-disabled="true"])::-moz-range-thumb {
   transform: scaleX(0.6);
+}
+.wavy-slider:disabled,
+.wavy-slider[aria-disabled="true"],
+.md3e-range:disabled,
+.md3e-range[aria-disabled="true"] {
+  cursor: default;
+  pointer-events: none;
+}
+.wavy-slider:disabled::-webkit-slider-runnable-track,
+.wavy-slider[aria-disabled="true"]::-webkit-slider-runnable-track,
+.md3e-range:disabled::-webkit-slider-runnable-track,
+.md3e-range[aria-disabled="true"]::-webkit-slider-runnable-track {
+  box-shadow: none;
+  background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-container-opacity) * 100%), transparent);
+}
+.wavy-slider:disabled::-moz-range-track,
+.wavy-slider[aria-disabled="true"]::-moz-range-track,
+.md3e-range:disabled::-moz-range-track,
+.md3e-range[aria-disabled="true"]::-moz-range-track {
+  box-shadow: none;
+  background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-container-opacity) * 100%), transparent);
+}
+.wavy-slider:disabled::-webkit-slider-thumb,
+.wavy-slider[aria-disabled="true"]::-webkit-slider-thumb,
+.md3e-range:disabled::-webkit-slider-thumb,
+.md3e-range[aria-disabled="true"]::-webkit-slider-thumb {
+  background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-content-opacity) * 100%), transparent);
+}
+.wavy-slider:disabled::-moz-range-thumb,
+.wavy-slider[aria-disabled="true"]::-moz-range-thumb,
+.md3e-range:disabled::-moz-range-thumb,
+.md3e-range[aria-disabled="true"]::-moz-range-thumb {
+  background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-content-opacity) * 100%), transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -113,22 +159,28 @@
     forced-color-adjust: none;
     border: 1px solid CanvasText;
     box-shadow: none;
-    background: linear-gradient(
-      to right,
-      Highlight 0 max(0px, calc(var(--md3e-slider-pct, 50%) - 6px)),
-      Canvas max(0px, calc(var(--md3e-slider-pct, 50%) - 6px)) 100%
-    );
+    background:
+      radial-gradient(circle at calc(100% - 6px) 50%, Highlight 0 2px, transparent 2.6px),
+      linear-gradient(
+        to right,
+        Highlight 0 max(0px, calc(var(--md3e-slider-pct, 50%) - var(--md3e-slider-cut, 8px))),
+        transparent max(0px, calc(var(--md3e-slider-pct, 50%) - var(--md3e-slider-cut, 8px))) min(100%, calc(var(--md3e-slider-pct, 50%) + var(--md3e-slider-cut, 8px))),
+        Canvas min(100%, calc(var(--md3e-slider-pct, 50%) + var(--md3e-slider-cut, 8px))) 100%
+      );
   }
   .wavy-slider::-moz-range-track,
   .md3e-range::-moz-range-track {
     forced-color-adjust: none;
     border: 1px solid CanvasText;
     box-shadow: none;
-    background: linear-gradient(
-      to right,
-      Highlight 0 max(0px, calc(var(--md3e-slider-pct, 50%) - 6px)),
-      Canvas max(0px, calc(var(--md3e-slider-pct, 50%) - 6px)) 100%
-    );
+    background:
+      radial-gradient(circle at calc(100% - 6px) 50%, Highlight 0 2px, transparent 2.6px),
+      linear-gradient(
+        to right,
+        Highlight 0 max(0px, calc(var(--md3e-slider-pct, 50%) - var(--md3e-slider-cut, 8px))),
+        transparent max(0px, calc(var(--md3e-slider-pct, 50%) - var(--md3e-slider-cut, 8px))) min(100%, calc(var(--md3e-slider-pct, 50%) + var(--md3e-slider-cut, 8px))),
+        Canvas min(100%, calc(var(--md3e-slider-pct, 50%) + var(--md3e-slider-cut, 8px))) 100%
+      );
   }
   .wavy-slider::-webkit-slider-thumb,
   .md3e-range::-webkit-slider-thumb {

@@ -252,7 +252,8 @@ Complex composite Select dropdowns require demanding ARIA (`role="combobox"`, `r
 
 ```css
 /* Shared MD3E Select Visual Skin Contract (Vanilla Popover + Radix / Base UI / Ark UI) */
-.md3e-select-trigger {
+/* Shipped in assets/components/select.css */
+.md3e-select__trigger {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -274,26 +275,26 @@ Complex composite Select dropdowns require demanding ARIA (`role="combobox"`, `r
               background-color var(--md-sys-motion-fast-effects);
 }
 
-.md3e-select-trigger:is([data-state="open"], [data-popup-open], [aria-expanded="true"]) {
+.md3e-select__trigger:is([data-state="open"], [data-popup-open], [aria-expanded="true"]) {
   border-color: var(--md-sys-color-primary);
   border-width: 2px;
 }
 
-.md3e-select-trigger__chevron {
+.md3e-select__chevron {
   color: var(--md-sys-color-on-surface-variant);
   transition: transform var(--md-sys-motion-fast-spatial);
 }
 
-.md3e-select-trigger:is([data-state="open"], [data-popup-open], [aria-expanded="true"]) .md3e-select-trigger__chevron {
+.md3e-select__trigger:is([data-state="open"], [data-popup-open], [aria-expanded="true"]) .md3e-select__chevron {
   transform: rotate(180deg);
 }
 
-.md3e-select-trigger:focus-visible {
+.md3e-select__trigger:focus-visible {
   outline: var(--md-sys-focus-ring-width) solid var(--md-sys-color-secondary);
   outline-offset: var(--md-sys-focus-ring-gap);
 }
 
-.md3e-select-content {
+.md3e-select__listbox {
   margin: 0;
   padding: 2px 0;
   border: none;
@@ -310,20 +311,20 @@ Complex composite Select dropdowns require demanding ARIA (`role="combobox"`, `r
   transform-origin: top center;
 }
 
-.md3e-select-content[popover] {
+.md3e-select__listbox[popover] {
   display: none;
   opacity: 0;
   transform: translateY(-6px) scale(0.97);
 }
 
-.md3e-select-content[popover]:popover-open {
+.md3e-select__listbox[popover]:popover-open {
   display: flex;
   opacity: 1;
   transform: translateY(0) scale(1);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .md3e-select-content[popover] {
+  .md3e-select__listbox[popover] {
     transition:
       opacity var(--md-sys-motion-fast-effects),
       transform var(--md-sys-motion-fast-spatial),
@@ -333,14 +334,14 @@ Complex composite Select dropdowns require demanding ARIA (`role="combobox"`, `r
   }
 
   @starting-style {
-    .md3e-select-content[popover]:popover-open {
+    .md3e-select__listbox[popover]:popover-open {
       opacity: 0;
       transform: translateY(-6px) scale(0.97);
     }
   }
 }
 
-.md3e-select-item {
+.md3e-select__option {
   position: relative;
   display: flex;
   align-items: center;
@@ -363,51 +364,51 @@ Complex composite Select dropdowns require demanding ARIA (`role="combobox"`, `r
               color var(--md-sys-motion-fast-effects);
 }
 
-.md3e-select-item:is([data-highlighted], :hover) {
+.md3e-select__option:is([data-highlighted], :hover) {
   background: color-mix(in oklab, var(--md-sys-color-on-surface) 8%, transparent);
 }
 
-.md3e-select-item:is([data-selected="true"], [data-selected], [data-state="checked"]) {
+.md3e-select__option:is([data-selected="true"], [data-selected], [data-state="checked"]) {
   background: var(--md-sys-color-secondary-container);
   color: var(--md-sys-color-on-secondary-container);
   font-weight: var(--md-sys-typescale-label-large-emphasized-weight);
 }
 
-.md3e-select-item__check {
+.md3e-select__check {
   opacity: 0;
   color: inherit;
 }
 
-.md3e-select-item:is([data-selected="true"], [data-selected], [data-state="checked"]) .md3e-select-item__check {
+.md3e-select__option:is([data-selected="true"], [data-selected], [data-state="checked"]) .md3e-select__check {
   opacity: 1;
 }
 
-.md3e-select-item:is([data-disabled="true"], [data-disabled]) {
+.md3e-select__option:is([data-disabled="true"], [data-disabled]) {
   opacity: var(--md-sys-state-disabled-content-opacity);
   pointer-events: none;
   cursor: default;
 }
 
-.md3e-select-item:focus-visible {
+.md3e-select__option:focus-visible {
   outline: var(--md-sys-focus-ring-width) solid var(--md-sys-color-secondary);
   outline-offset: var(--md-sys-focus-ring-gap);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .md3e-select-trigger,
-  .md3e-select-trigger__chevron,
-  .md3e-select-content[popover],
-  .md3e-select-item {
+  .md3e-select__trigger,
+  .md3e-select__chevron,
+  .md3e-select__listbox[popover],
+  .md3e-select__option {
     transition: none;
   }
 }
 
 @media (forced-colors: active) {
-  .md3e-select-trigger,
-  .md3e-select-content {
+  .md3e-select__trigger,
+  .md3e-select__listbox {
     border: 1px solid CanvasText;
   }
-  .md3e-select-item:is([data-selected="true"], [data-selected], [data-state="checked"]) {
+  .md3e-select__option:is([data-selected="true"], [data-selected], [data-state="checked"]) {
     background: Highlight;
     color: HighlightText;
   }
@@ -429,22 +430,22 @@ Complex composite Select dropdowns require demanding ARIA (`role="combobox"`, `r
 ```tsx
 // 1. Radix Select bound directly to the MD3E Visual Skin Contract
 <Select.Root defaultValue="expressive">
-  <Select.Trigger className="md3e-select-trigger" aria-label="Motion scheme">
+  <Select.Trigger className="md3e-select__trigger" aria-label="Motion scheme">
     <Select.Value />
-    <Select.Icon className="material-symbols-outlined md3e-select-trigger__chevron" aria-hidden="true">
+    <Select.Icon className="material-symbols-outlined md3e-select__chevron" aria-hidden="true">
       arrow_drop_down
     </Select.Icon>
   </Select.Trigger>
   <Select.Portal>
-    <Select.Content className="md3e-select-content" position="popper" sideOffset={4} style={{ minWidth: 'var(--radix-select-trigger-width)' }}>
+    <Select.Content className="md3e-select__listbox" position="popper" sideOffset={4} style={{ minWidth: 'var(--radix-select-trigger-width)' }}>
       <Select.Viewport>
-        <Select.Item className="md3e-select-item" value="expressive">
+        <Select.Item className="md3e-select__option" value="expressive">
           <Select.ItemText>Expressive</Select.ItemText>
-          <Select.ItemIndicator className="material-symbols-outlined md3e-select-item__check" aria-hidden="true">check</Select.ItemIndicator>
+          <Select.ItemIndicator className="material-symbols-outlined md3e-select__check" aria-hidden="true">check</Select.ItemIndicator>
         </Select.Item>
-        <Select.Item className="md3e-select-item" value="standard">
+        <Select.Item className="md3e-select__option" value="standard">
           <Select.ItemText>Standard</Select.ItemText>
-          <Select.ItemIndicator className="material-symbols-outlined md3e-select-item__check" aria-hidden="true">check</Select.ItemIndicator>
+          <Select.ItemIndicator className="material-symbols-outlined md3e-select__check" aria-hidden="true">check</Select.ItemIndicator>
         </Select.Item>
       </Select.Viewport>
     </Select.Content>
@@ -453,11 +454,11 @@ Complex composite Select dropdowns require demanding ARIA (`role="combobox"`, `r
 ```
 
 ```tsx
-// 2. Base UI Select & 3. Ark UI Select (identical .md3e-select-* skin classes)
-// Base UI: <Select.Popup className="md3e-select-content" style={{ minWidth: 'var(--anchor-width)' }}>
-//          <Select.Item className="md3e-select-item" value="expressive"> ... </Select.Item>
-// Ark UI:  <Select.Content className="md3e-select-content" style={{ minWidth: 'var(--reference-width)' }}>
-//          <Select.Item className="md3e-select-item" item={item}> ... </Select.Item>
+// 2. Base UI Select & 3. Ark UI Select (identical .md3e-select__listbox / .md3e-select__option skin classes)
+// Base UI: <Select.Popup className="md3e-select__listbox" style={{ minWidth: 'var(--anchor-width)' }}>
+//          <Select.Item className="md3e-select__option" value="expressive"> ... </Select.Item>
+// Ark UI:  <Select.Content className="md3e-select__listbox" style={{ minWidth: 'var(--reference-width)' }}>
+//          <Select.Item className="md3e-select__option" item={item}> ... </Select.Item>
 ```
 
 #### Vanilla Top-Layer Keyboard Contract (`role="combobox"` + `role="listbox"` `[popover="auto"]`)
@@ -471,19 +472,19 @@ Complex composite Select dropdowns require demanding ARIA (`role="combobox"`, `r
 
 Where browsers support CSS Customizable `<select>` (`@supports (appearance: base-select)`), you can progressively style native `<select>` + `<option>` directly with MD3E tokens without JavaScript:
 
-- Opt both `<select>` and `::picker(select)` into `appearance: base-select;`, and explicitly set `display: flex; align-items: center; justify-content: space-between; padding-block: 0;` on `select.md3e-native-select` (and `display: flex; align-items: center;` on `option`) so Chromium's UA stylesheet (`align-items: normal; padding-block: 3.5px;`) does not pin label text near the top edge.
+- Opt both `<select>` and `::picker(select)` into `appearance: base-select;`, and explicitly set `display: flex; align-items: center; justify-content: space-between; padding-block: 0;` on `select.md3e-base-select` (and `display: flex; align-items: center;` on `option`) so Chromium's UA stylesheet (`align-items: normal; padding-block: 3.5px;`) does not pin label text near the top edge.
 - Enable smooth auto-height sizing on `::picker(select)` with `interpolate-size: allow-keywords;` and separate `transition-behavior: allow-discrete;` **after** `transition:` (including `display` and `overlay`) paired with `@starting-style`.
 - **CRITICAL**: **NEVER set `overflow: hidden;` on `::picker(select)`** — it clips inner `:focus-visible` outlines and breaks internal scrolling on long option lists (`overflow: auto; overscroll-behavior: contain;` stays safe).
 - Style `::picker-icon` (`transform: rotate(180deg)` on `select:open::picker-icon` via `--md-sys-motion-fast-spatial`) and `option::checkmark` (`margin-inline-start: auto; color: var(--md-sys-color-on-secondary-container);`).
 
 ```css
 @supports (appearance: base-select) {
-  select.md3e-native-select,
-  select.md3e-native-select::picker(select) {
+  select.md3e-base-select,
+  select.md3e-base-select::picker(select) {
     appearance: base-select;
   }
 
-  select.md3e-native-select {
+  select.md3e-base-select {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -497,16 +498,16 @@ Where browsers support CSS Customizable `<select>` (`@supports (appearance: base
     cursor: pointer;
   }
 
-  select.md3e-native-select::picker-icon {
+  select.md3e-base-select::picker-icon {
     color: var(--md-sys-color-on-surface-variant);
     transition: transform var(--md-sys-motion-fast-spatial);
   }
 
-  select.md3e-native-select:open::picker-icon {
+  select.md3e-base-select:open::picker-icon {
     transform: rotate(180deg);
   }
 
-  select.md3e-native-select::picker(select) {
+  select.md3e-base-select::picker(select) {
     interpolate-size: allow-keywords;
     margin-block-start: var(--md-sys-spacing-1);
     padding: 2px 0;
@@ -521,13 +522,13 @@ Where browsers support CSS Customizable `<select>` (`@supports (appearance: base
     transform: translateY(-4px) scale(0.98);
   }
 
-  select.md3e-native-select:open::picker(select) {
+  select.md3e-base-select:open::picker(select) {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    select.md3e-native-select::picker(select) {
+    select.md3e-base-select::picker(select) {
       transition:
         opacity var(--md-sys-motion-fast-effects),
         transform var(--md-sys-motion-fast-spatial),
@@ -537,14 +538,14 @@ Where browsers support CSS Customizable `<select>` (`@supports (appearance: base
     }
 
     @starting-style {
-      select.md3e-native-select:open::picker(select) {
+      select.md3e-base-select:open::picker(select) {
         opacity: 0;
         transform: translateY(-4px) scale(0.98);
       }
     }
   }
 
-  select.md3e-native-select option {
+  select.md3e-base-select option {
     display: flex;
     align-items: center;
     gap: var(--md-sys-spacing-2);
@@ -553,21 +554,21 @@ Where browsers support CSS Customizable `<select>` (`@supports (appearance: base
     border-radius: var(--md-sys-shape-corner-medium);
   }
 
-  select.md3e-native-select option:checked {
+  select.md3e-base-select option:checked {
     background: var(--md-sys-color-secondary-container);
     color: var(--md-sys-color-on-secondary-container);
     font-weight: var(--md-sys-typescale-label-large-emphasized-weight);
   }
 
-  select.md3e-native-select option::checkmark {
+  select.md3e-base-select option::checkmark {
     order: 1;
     margin-inline-start: auto;
     color: var(--md-sys-color-on-secondary-container);
   }
 
   @media (prefers-reduced-motion: reduce) {
-    select.md3e-native-select::picker-icon,
-    select.md3e-native-select::picker(select) {
+    select.md3e-base-select::picker-icon,
+    select.md3e-base-select::picker(select) {
       transition: none;
     }
   }

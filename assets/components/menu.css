@@ -96,16 +96,23 @@
 .md3e-menu__item[aria-checked="false"] .md3e-menu__check {
   opacity: 0;
 }
-.md3e-menu__item:hover,
-.md3e-menu__item[data-highlighted="true"] {
+.md3e-menu__item:hover:not(:disabled):not([aria-disabled="true"]),
+.md3e-menu__item[data-highlighted="true"]:not(:disabled):not([aria-disabled="true"]) {
   background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-hover-state-layer-opacity) * 100%), transparent);
 }
-.md3e-menu__item[aria-checked="true"]:hover,
-.md3e-menu__item[aria-checked="true"][data-highlighted="true"] {
+.md3e-menu__item[aria-checked="true"]:hover:not(:disabled):not([aria-disabled="true"]),
+.md3e-menu__item[aria-checked="true"][data-highlighted="true"]:not(:disabled):not([aria-disabled="true"]) {
   background: color-mix(in oklab, var(--md-sys-color-on-tertiary-container) calc(var(--md-sys-state-hover-state-layer-opacity) * 100%), var(--md-sys-color-tertiary-container));
 }
-.md3e-menu__item:active {
+.md3e-menu__item:active:not(:disabled):not([aria-disabled="true"]) {
   background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-pressed-state-layer-opacity) * 100%), transparent);
+}
+.md3e-menu__item:disabled,
+.md3e-menu__item[aria-disabled="true"] {
+  background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-container-opacity) * 100%), transparent);
+  color: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-content-opacity) * 100%), transparent);
+  cursor: default;
+  pointer-events: none;
 }
 .md3e-menu__item:focus-visible {
   outline: var(--md-sys-focus-ring-width) solid var(--md-sys-color-secondary);

@@ -56,7 +56,7 @@
  *    HDR/wide-gamut headroom applies ONLY to:
  *      (a) [data-studio-spotlight]::after
  *      (b) Top 1px inset specular rim on .md3e-blur*, .studio-tuner-panel, .bento-vt-modal
- *      (c) Active indicators (.bento-pill-indicator, .bento-rail__indicator, .md3e-seg-indicator)
+ *      (c) Active indicators (.bento-pill-indicator, .bento-rail__indicator)
  *      (d) .studio-scrubber:focus-visible / active scrubber fill & thumb
  * -------------------------------------------------------------------------- */
 @media (color-gamut: p3) {
@@ -100,8 +100,7 @@
 
   :where(:root[data-studio-profile="personal-studio"][data-studio-hdr="on"]:not([data-reduced-transparency="true"]):not([data-contrast="high"])) :where(
     .bento-pill-indicator,
-    .bento-rail__indicator,
-    .md3e-seg-indicator
+    .bento-rail__indicator
   ) {
     box-shadow:
       inset 0 1px 0 0 color-mix(
@@ -200,7 +199,7 @@
     .studio-tuner-panel,
     #studio-tuner-panel,
     .bento-vt-modal
-  ) :where(*:not(.bento-pill-indicator, .bento-rail__indicator, .md3e-seg-indicator, .studio-scrubber, .studio-scrubber *)) {
+  ) :where(*:not(.bento-pill-indicator, .bento-rail__indicator, .studio-scrubber, .studio-scrubber *)) {
     dynamic-range-limit: standard;
   }
 
@@ -210,8 +209,7 @@
 
   :where(:root[data-studio-profile="personal-studio"][data-studio-hdr="on"]:not([data-reduced-transparency="true"]):not([data-contrast="high"])) :where(
     .bento-pill-indicator,
-    .bento-rail__indicator,
-    .md3e-seg-indicator
+    .bento-rail__indicator
   ) {
     dynamic-range-limit: constrained-high;
     box-shadow:
@@ -737,8 +735,8 @@ dialog.studio-cmd-dialog:modal {
 
 dialog.studio-cmd-dialog::backdrop {
   background: color-mix(in oklab, var(--md-sys-color-scrim) 48%, transparent);
-  -webkit-backdrop-filter: blur(var(--md-sys-blur-sm, 12px));
-  backdrop-filter: blur(var(--md-sys-blur-sm, 12px));
+  -webkit-backdrop-filter: blur(var(--md3e-blur-sm, 12px));
+  backdrop-filter: blur(var(--md3e-blur-sm, 12px));
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -926,7 +924,6 @@ dialog.studio-cmd-dialog::backdrop {
   .bento-vt-modal,
   .bento-pill-indicator,
   .bento-rail__indicator,
-  .md3e-seg-indicator,
   .studio-scrubber,
   .studio-scrubber::after
 ) {
@@ -935,8 +932,7 @@ dialog.studio-cmd-dialog::backdrop {
 
 :root[data-studio-profile="personal-studio"][data-studio-hdr="off"] :where(
   .bento-pill-indicator,
-  .bento-rail__indicator,
-  .md3e-seg-indicator
+  .bento-rail__indicator
 ) {
   box-shadow: none;
 }
@@ -975,7 +971,6 @@ dialog.studio-cmd-dialog::backdrop {
     .bento-vt-modal,
     .bento-pill-indicator,
     .bento-rail__indicator,
-    .md3e-seg-indicator,
     .studio-scrubber,
     .studio-scrubber::after
   ) {
@@ -1025,7 +1020,6 @@ dialog.studio-cmd-dialog::backdrop {
   .bento-vt-modal,
   .bento-pill-indicator,
   .bento-rail__indicator,
-  .md3e-seg-indicator,
   .studio-scrubber,
   .studio-scrubber::after
 ),
@@ -1035,7 +1029,6 @@ dialog.studio-cmd-dialog::backdrop {
   .bento-vt-modal,
   .bento-pill-indicator,
   .bento-rail__indicator,
-  .md3e-seg-indicator,
   .studio-scrubber,
   .studio-scrubber::after
 ) {
@@ -1083,7 +1076,6 @@ dialog.studio-cmd-dialog::backdrop {
     .bento-vt-modal,
     .bento-pill-indicator,
     .bento-rail__indicator,
-    .md3e-seg-indicator,
     .studio-scrubber,
     .studio-scrubber::after
   ) {
@@ -1150,7 +1142,6 @@ dialog.studio-cmd-dialog::backdrop {
     .bento-vt-modal,
     .bento-pill-indicator,
     .bento-rail__indicator,
-    .md3e-seg-indicator,
     .studio-scrubber,
     .studio-scrubber::after
   ) {
