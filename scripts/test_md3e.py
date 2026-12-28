@@ -3191,6 +3191,63 @@ console.log(JSON.stringify({ postStopCalls, pressedAfterKeyboardClick, remaining
                     continue
                 self.assertTrue((ROOT_DIR / ref_path).exists(), f"{doc_name} references missing path: {ref_path}")
 
+    def test_component_css_accessibility_fixes(self) -> None:
+        comp_dir = ROOT_DIR / "assets" / "components"
+        text_field_css = (comp_dir / "text-field.css").read_text(encoding="utf-8")
+        button_css = (comp_dir / "button.css").read_text(encoding="utf-8")
+        card_css = (comp_dir / "card.css").read_text(encoding="utf-8")
+        slider_css = (comp_dir / "slider.css").read_text(encoding="utf-8")
+        progress_css = (comp_dir / "progress.css").read_text(encoding="utf-8")
+        checkbox_css = (comp_dir / "checkbox.css").read_text(encoding="utf-8")
+        fab_css = (comp_dir / "fab.css").read_text(encoding="utf-8")
+        toolbar_css = (comp_dir / "toolbar.css").read_text(encoding="utf-8")
+        datepicker_css = (comp_dir / "datepicker.css").read_text(encoding="utf-8")
+        studio_css = STUDIO_CSS.read_text(encoding="utf-8")
+        minimal_html = MINIMAL_HTML.read_text(encoding="utf-8")
+
+        # 1. Text field clear button CSS visibility fallback + minimal.html aria-hidden sync
+        self.assertRegex(text_field_css, r'\.md3e-field__clear\[data-empty="false"\]\s*\{[^}]*--md3e-clear-t:\s*1;')
+        self.assertRegex(text_field_css, r"\.md3e-field__clear:focus-visible\s*\{[^}]*--md3e-clear-t:\s*1;")
+        self.assertIn("fieldClear.setAttribute('aria-hidden', String(!pop));", minimal_html)
+
+        # 2. Outlined controls, split handle, slider & wavy tracks use --md-sys-color-outline
+        self.assertRegex(button_css, r"\.md3e-btn--outlined\s*\{[^}]*var\(--md-sys-color-outline\)")
+        self.assertRegex(button_css, r"\.md3e-icon-btn--outlined\s*\{[^}]*var\(--md-sys-color-outline\)")
+        self.assertRegex(card_css, r"\.optical-card--outlined\s*\{[^}]*var\(--md-sys-color-outline\)")
+        self.assertRegex(studio_css, r"\.studio-split-handle::after\s*\{[^}]*background:\s*var\(--md-sys-color-outline\)")
+        self.assertRegex(slider_css, r"::-webkit-slider-runnable-track\s*\{[^}]*box-shadow:\s*inset 0 0 0 1px var\(--md-sys-color-outline\)")
+        self.assertRegex(slider_css, r"::-moz-range-track\s*\{[^}]*box-shadow:\s*inset 0 0 0 1px var\(--md-sys-color-outline\)")
+        self.assertRegex(progress_css, r"\.md3e-wavy__track\s*\{[^}]*stroke:\s*var\(--md-sys-color-outline\)")
+
+        # 3. Forced-colors system colors in checkbox & wavy progress
+        self.assertRegex(checkbox_css, r"@media\s*\(forced-colors:\s*active\)[\s\S]*\.md3e-checkbox:checked::after\s*\{[^}]*color:\s*HighlightText;")
+        self.assertRegex(checkbox_css, r"@media\s*\(forced-colors:\s*active\)[\s\S]*\.md3e-checkbox:checked\s*\{[^}]*border-color:\s*Highlight;")
+        self.assertRegex(progress_css, r"@media\s*\(forced-colors:\s*active\)[\s\S]*\.md3e-wavy__track\s*\{[^}]*stroke:\s*CanvasText;")
+        self.assertRegex(progress_css, r"@media\s*\(forced-colors:\s*active\)[\s\S]*\.md3e-wavy__active\s*\{[^}]*stroke:\s*Highlight;")
+        self.assertRegex(progress_css, r"@media\s*\(forced-colors:\s*active\)[\s\S]*\.md3e-wavy__stop\s*\{[^}]*fill:\s*Highlight;")
+
+        # 4. Flexible min-height + padding + wrapping instead of fixed heights
+        self.assertRegex(button_css, r"\.md3e-btn\s*\{[^}]*min-height:\s*var\(--md-btn-h\)")
+        self.assertRegex(button_css, r"\.split-btn__action,\s*\.split-btn__trigger\s*\{[^}]*min-height:\s*var\(--md3e-control-h,\s*40px\)")
+        self.assertRegex(button_css, r"\.btn-group__item\s*\{[^}]*min-height:\s*var\(--md3e-control-h,\s*40px\)")
+        self.assertRegex(button_css, r"\.squeeze-btn\s*\{[^}]*min-height:\s*40px;")
+        self.assertRegex(button_css, r"\.toggle-btn\s*\{[^}]*min-height:\s*var\(--md3e-control-h,\s*40px\)")
+        self.assertRegex(fab_css, r"\.fab-menu__item\s*\{[^}]*min-height:\s*56px;")
+        self.assertNotRegex(text_field_css, r"\.md3e-text-field__input\s*\{[^}]*(?<![-\w])height:\s*56px;")
+        self.assertRegex(text_field_css, r"\.md3e-text-field__input\s*\{[^}]*padding:\s*1\.25em 0 0\.25em;")
+        for cls in (r"\.toolbar-docked", r"\.toolbar-floating", r"\.md3e-toolbar-adaptive"):
+            self.assertRegex(toolbar_css, rf"{cls}\s*\{{[^}}]*min-height:\s*64px;")
+
+        # 5. Date picker outside-month days use full-opacity on-surface-variant
+        self.assertRegex(datepicker_css, r'\.md3e-dp__day\[data-outside-month="true"\]\s*\{[^}]*color:\s*var\(--md-sys-color-on-surface-variant\);')
+        self.assertNotIn("55%", datepicker_css)
+
+        # 6. Button groups use overflow: visible and elevate focused items to z-index: 2
+        self.assertRegex(button_css, r'\.btn-group\[data-group-mode="single"\]\s*\{[^}]*overflow:\s*visible;')
+        self.assertRegex(button_css, r"\.btn-group--squeeze\s*\{[^}]*overflow:\s*visible;")
+        self.assertRegex(button_css, r"\.btn-group__item:focus-visible\s*\{[^}]*z-index:\s*2;")
+        self.assertRegex(button_css, r"\.squeeze-btn:focus-visible\s*\{[^}]*z-index:\s*2;")
+
     def test_starter_css_splitting_and_on_demand_preset_seeds(self) -> None:
         index_html = STARTER_HTML.read_text(encoding="utf-8")
         bento_html = BENTO_HTML.read_text(encoding="utf-8")

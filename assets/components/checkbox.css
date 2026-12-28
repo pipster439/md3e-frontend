@@ -61,6 +61,21 @@
   .md3e-checkbox:checked {
     forced-color-adjust: none;
     background: Highlight;
+    border-color: Highlight;
     color: HighlightText;
+  }
+  .md3e-checkbox:checked::after {
+    color: HighlightText;
+  }
+  .md3e-checkbox:disabled {
+    border-color: GrayText;
+  }
+  .md3e-checkbox:disabled:checked {
+    background: GrayText;
+    border-color: GrayText;
+    color: Canvas;
+  }
+  .md3e-checkbox:disabled:checked::after {
+    color: Canvas;
   }
 }

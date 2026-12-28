@@ -869,7 +869,7 @@ dialog.studio-cmd-dialog::backdrop {
   inline-size: 4px;
   block-size: 44px;
   border-radius: var(--md-sys-shape-corner-full);
-  background: var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-outline);
   transition: background-color var(--md-bento-motion-fast-effects, var(--md-sys-motion-fast-effects)),
               block-size var(--md-bento-motion-fast-spatial, var(--md-sys-motion-fast-spatial));
 }

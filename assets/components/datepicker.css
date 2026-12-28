@@ -165,7 +165,8 @@
   background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-hover-state-layer-opacity) * 100%), transparent);
 }
 .md3e-dp__day[data-outside-month="true"] {
-  color: color-mix(in oklab, var(--md-sys-color-on-surface-variant) 55%, transparent);
+  color: var(--md-sys-color-on-surface-variant);
+  font-weight: var(--md-sys-typescale-body-medium-weight);
 }
 .md3e-dp__day[data-disabled="true"] {
   opacity: 0.38;

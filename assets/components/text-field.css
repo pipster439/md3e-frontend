@@ -64,7 +64,6 @@
 }
 .md3e-text-field__input {
   width: 100%;
-  height: 56px;
   min-height: 56px;
   border: none;
   background: transparent;
@@ -72,7 +71,7 @@
   font-family: var(--md-sys-typescale-plain-font);
   font-size: var(--md-sys-typescale-body-large-size);
   line-height: var(--md-sys-typescale-body-large-line-height);
-  padding: 20px 0 4px;
+  padding: 1.25em 0 0.25em;
   outline: 2px solid transparent;
   caret-color: var(--md-sys-color-primary);
 }
@@ -244,6 +243,8 @@
   place-items: center;
   width: 32px;
   height: 32px;
+  min-width: 32px;
+  min-height: 32px;
   flex-shrink: 0;
   padding: 0;
   border: none;
@@ -261,6 +262,9 @@
 .md3e-field__clear[data-empty="true"] {
   pointer-events: none;
 }
+.md3e-field__clear[data-empty="false"] {
+  --md3e-clear-t: 1;
+}
 .md3e-field__clear::before {
   content: "";
   position: absolute;
@@ -272,6 +276,9 @@
   background: color-mix(in oklab, currentColor calc(var(--md-sys-state-hover-state-layer-opacity) * 100%), transparent);
 }
 .md3e-field__clear:focus-visible {
+  --md3e-clear-t: 1;
+  opacity: 1;
+  transform: scale(1);
   outline: var(--md-sys-focus-ring-width) solid var(--md-sys-color-secondary);
   outline-offset: var(--md-sys-focus-ring-gap);
 }
