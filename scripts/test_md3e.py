@@ -1632,7 +1632,7 @@ class RootCauseAndPersonalStudioTests(unittest.TestCase):
     <article class="card bento-card--hero">
       <div class="wave"></div>
       <svg class="sparkline" viewBox="0 0 100 20" aria-hidden="true"></svg>
-      <div class="wrap"><button type="button" class="md3e-shape md3e-shape-sunny" aria-label="Morph">Go</button></div>
+      <div class="wrap"><button type="button" class="md3e-shape md3e-shape-sunny" aria-label="Go — Morph">Go</button></div>
     </article>
     <dialog class="studio-cmd-dialog md3e-blur-surface-highest" id="studio-cmd-dialog" aria-labelledby="cmd-t" closedby="any">
       <h2 id="cmd-t">Commands</h2>
@@ -2814,6 +2814,134 @@ console.log(JSON.stringify({ postStopCalls, pressedAfterKeyboardClick, remaining
                 self.skipTest(f"No Chromium browser available for visual verification: {exc}")
         failures = [f"{r.name}: {r.detail}" for r in results if not r.passed]
         self.assertTrue(passed, f"Offline visual verification failures: {failures}")
+
+    def test_md3e030_label_in_name_auditor_rule(self) -> None:
+        sample_html = """<!doctype html>
+<html lang="en">
+<body>
+  <button type="button" aria-label="Tune — Toggle Studio Co-Tuning Drawer">Tune</button>
+  <button type="button">Copy CSS</button>
+  <button type="button" aria-label="Close dialog"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+  <button type="button" aria-label="Inspector — Toggle panel"><span>Inspector</span><kbd aria-hidden="true">Alt+]</kbd></button>
+  <button type="button" aria-label="Toggle compact density">Standard</button>
+  <a href="./index.html" aria-label="Open Showcase">Universal Spec</a>
+</body>
+</html>"""
+        findings = [
+            f for f in audit_md3e.Checker(pathlib.Path("label_in_name.html"), mode="strict").run(sample_html)
+            if f.code == "MD3E030"
+        ]
+        self.assertEqual(len(findings), 2, f"Expected 2 MD3E030 findings, got: {findings}")
+        self.assertEqual(findings[0].severity, "error")
+        self.assertIn("Standard", findings[0].message)
+        self.assertIn("Universal Spec", findings[1].message)
+
+        # Starter pages must pass with zero MD3E030 findings
+        for starter_path in (STARTER_HTML, BENTO_HTML, ROOT_DIR / "assets" / "starter" / "minimal.html"):
+            starter_m030 = [
+                f for f in audit_md3e.Checker(starter_path, mode="strict").run(starter_path.read_text(encoding="utf-8"))
+                if f.code == "MD3E030"
+            ]
+            self.assertEqual(starter_m030, [], f"{starter_path.name} has MD3E030 violations: {starter_m030}")
+
+    def test_shared_aria_helpers_and_starter_a11y_contracts(self) -> None:
+        # 1. Verify shared ARIA helpers in md3e-studio.js via Node.js
+        node_bin = shutil.which("node")
+        if node_bin:
+            js_driver = r"""
+import { syncAriaToggleState, createPoliteAnnouncer } from './assets/tokens/md3e-studio.js';
+
+function makeEl(role = null) {
+  const attrs = new Map();
+  if (role) attrs.set('role', role);
+  return {
+    attrs,
+    textContent: '',
+    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    removeAttribute(k) { attrs.delete(k); },
+  };
+}
+
+const sw = makeEl('switch');
+sw.setAttribute('aria-pressed', 'true');
+syncAriaToggleState(sw, false);
+const btn = makeEl(null);
+syncAriaToggleState(btn, true);
+
+const statusEl = makeEl('status');
+const immediateAnn = createPoliteAnnouncer(statusEl);
+immediateAnn.announce('No commands matching "zzz"');
+const afterImmediate = statusEl.textContent;
+immediateAnn.clear();
+const afterClear = statusEl.textContent;
+
+const debouncedEl = makeEl('status');
+const debouncedAnn = createPoliteAnnouncer(debouncedEl, { debounceMs: 25 });
+debouncedAnn.announce('Showing 2 of 5 cluster nodes');
+const beforeDebounce = debouncedEl.textContent;
+await new Promise((r) => setTimeout(r, 45));
+const afterDebounce = debouncedEl.textContent;
+debouncedAnn.destroy();
+
+console.log(JSON.stringify({
+  swChecked: sw.getAttribute('aria-checked'),
+  swPressed: sw.getAttribute('aria-pressed'),
+  btnPressed: btn.getAttribute('aria-pressed'),
+  btnChecked: btn.getAttribute('aria-checked'),
+  afterImmediate,
+  afterClear,
+  beforeDebounce,
+  afterDebounce,
+}));
+"""
+            raw = subprocess.check_output(
+                [node_bin, "--input-type=module", "-e", js_driver],
+                cwd=str(ROOT_DIR),
+                text=True,
+            )
+            res = json.loads(raw)
+            self.assertEqual(res["swChecked"], "false")
+            self.assertIsNone(res["swPressed"])
+            self.assertEqual(res["btnPressed"], "true")
+            self.assertIsNone(res["btnChecked"])
+            self.assertEqual(res["afterImmediate"], 'No commands matching "zzz"')
+            self.assertEqual(res["afterClear"], "")
+            self.assertEqual(res["beforeDebounce"], "")
+            self.assertEqual(res["afterDebounce"], "Showing 2 of 5 cluster nodes")
+
+        # 2. Verify starter HTML accessibility contracts across desktop-bento, index, and minimal
+        bento_html = BENTO_HTML.read_text(encoding="utf-8")
+        index_html = STARTER_HTML.read_text(encoding="utf-8")
+        minimal_html = (ROOT_DIR / "assets" / "starter" / "minimal.html").read_text(encoding="utf-8")
+        studio_css = STUDIO_CSS.read_text(encoding="utf-8")
+
+        # Solution 1: 10 keyboard triggers (5 rows + 5 cards) & focusable #studio-css-output
+        self.assertEqual(len(re.findall(r"<button\b[^>]*\bdata-context-trigger\b", bento_html)), 10)
+        self.assertIn('id="studio-css-output" class="studio-scroll-fade" role="region" tabindex="0"', bento_html)
+        self.assertIn("#studio-css-output:focus-visible", studio_css)
+
+        # Solution 2: ARIA widget contracts & live regions
+        self.assertIn('id="studio-cmd-input" role="combobox" aria-autocomplete="list" aria-controls="studio-cmd-list"', bento_html)
+        self.assertIn('id="studio-cmd-status"', bento_html)
+        self.assertIn('id="telemetry-filter-status"', bento_html)
+        self.assertIn("aria-activedescendant", bento_html)
+        self.assertIn("syncAriaToggleState", bento_html)
+        self.assertIn("navSheet.setAttribute('role', 'dialog')", index_html)
+        self.assertIn("inspectorSheet.setAttribute('aria-modal', 'true')", index_html)
+        self.assertIn("dlg?.addEventListener('close'", minimal_html)
+        self.assertNotIn("Light Mode", minimal_html)
+
+        # Solution 3: Modifier keys for global navigation and inspector shortcuts
+        self.assertIn('aria-keyshortcuts="Alt+["', index_html)
+        self.assertIn('aria-keyshortcuts="Alt+]"', index_html)
+        self.assertIn("e.code === 'BracketLeft'", index_html)
+        self.assertIn("e.code === 'BracketRight'", index_html)
+        self.assertIn('aria-keyshortcuts="Alt+["', bento_html)
+        self.assertIn("e.code === 'BracketLeft'", bento_html)
+        self.assertNotIn('aria-keyshortcuts="["', index_html)
+        self.assertNotIn('aria-keyshortcuts="]"', index_html)
+        self.assertNotIn('aria-keyshortcuts="["', bento_html)
 
 
 if __name__ == "__main__":

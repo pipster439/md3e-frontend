@@ -1123,6 +1123,56 @@
     min-height: var(--md-sys-touch-target-min);
   }
 
+  .bento-menu-trigger {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: var(--md-sys-shape-corner-small);
+    background: transparent;
+    color: var(--md-sys-color-on-surface-variant);
+    --md-sys-icon-size: 18px;
+    --md-sys-icon-opsz: 20;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color var(--md-bento-motion-fast-effects),
+                color var(--md-bento-motion-fast-effects);
+  }
+
+  .bento-menu-trigger::before {
+    content: "";
+    position: absolute;
+    inset: -8px;
+    min-width: var(--md-sys-touch-target-min);
+    min-height: var(--md-sys-touch-target-min);
+  }
+
+  .bento-menu-trigger:hover,
+  .bento-menu-trigger[aria-expanded="true"] {
+    background: color-mix(in oklab, var(--md-sys-color-on-surface) 10%, transparent);
+    color: var(--md-sys-color-on-surface);
+  }
+
+  .bento-menu-trigger:focus-visible {
+    outline: var(--md-sys-focus-ring-width) solid var(--md-sys-color-secondary);
+    outline-offset: var(--md-sys-focus-ring-gap);
+  }
+
+  .bento-table .bento-menu-trigger {
+    width: 28px;
+    height: 28px;
+  }
+
+  .bento-table .bento-menu-trigger::before {
+    inset: -2px;
+    min-width: 28px;
+    min-height: 28px;
+  }
+
   /* -------------------------------------------------------------------------
    * 5. Card 4: Dense Telemetry Data Table (32px-36px Rows, Zero 1px Borders)
    * ----------------------------------------------------------------------- */
@@ -1147,10 +1197,11 @@
     table-layout: fixed;
   }
 
-  .bento-table col:nth-child(1) { width: 28%; }
-  .bento-table col:nth-child(2) { width: 24%; }
-  .bento-table col:nth-child(3) { width: 26%; }
-  .bento-table col:nth-child(4) { width: 22%; }
+  .bento-table col:nth-child(1) { width: 25%; }
+  .bento-table col:nth-child(2) { width: 22%; }
+  .bento-table col:nth-child(3) { width: 23%; }
+  .bento-table col:nth-child(4) { width: 18%; }
+  .bento-table col:nth-child(5) { width: 12%; }
 
   .bento-table thead {
     position: sticky;
@@ -1189,6 +1240,11 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .bento-table td.bento-table__actions-cell {
+    overflow: visible;
+    text-align: end;
   }
 
   .bento-sort-trigger {
@@ -1741,6 +1797,7 @@
     .bento-adaptive-toolbar,
     .bento-pill,
     .bento-action-btn,
+    .bento-menu-trigger,
     .titlebar-chip,
     .bento-switch__track,
     .bento-context-menu,
@@ -1827,15 +1884,15 @@
   </div>
 
   <div class="titlebar__actions">
-    <button type="button" class="titlebar-chip" id="btn-studio-cmdk" aria-label="Open Studio Command Palette (Ctrl+K)" aria-keyshortcuts="Control+K">
+    <button type="button" class="titlebar-chip" id="btn-studio-cmdk" aria-label="Ctrl+K — Open Studio Command Palette" aria-keyshortcuts="Control+K">
       <span class="material-symbols-outlined" aria-hidden="true">terminal</span>
       <span>Ctrl+K</span>
     </button>
-    <button type="button" class="titlebar-chip" id="btn-studio-tuner" aria-label="Toggle Personal Studio Co-Tuning Drawer" aria-expanded="false" aria-controls="studio-tuner-panel">
+    <button type="button" class="titlebar-chip" id="btn-studio-tuner" aria-label="Tune — Toggle Personal Studio Co-Tuning Drawer" aria-expanded="false" aria-controls="studio-tuner-panel">
       <span class="material-symbols-outlined" aria-hidden="true">tune</span>
       <span>Tune</span>
     </button>
-    <button type="button" class="titlebar-chip" id="btn-studio-profile" aria-label="Toggle Layer 4 Personal Studio profile" aria-pressed="true">
+    <button type="button" class="titlebar-chip" id="btn-studio-profile" aria-label="Studio: ON — Toggle Layer 4 Personal Studio profile" aria-pressed="true">
       <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
       <span id="studio-profile-label">Studio: ON</span>
     </button>
@@ -1843,11 +1900,11 @@
       <span class="material-symbols-outlined" id="bento-theme-icon" aria-hidden="true">dark_mode</span>
       <span id="bento-theme-label">Dark</span>
     </button>
-    <button type="button" class="titlebar-chip" id="btn-bento-transparency" aria-label="Toggle optical backdrop blur (Blur: ON)" aria-pressed="true">
+    <button type="button" class="titlebar-chip" id="btn-bento-transparency" aria-label="Blur: ON — Toggle optical backdrop blur" aria-pressed="true">
       <span class="material-symbols-outlined" id="bento-transparency-icon" aria-hidden="true">blur_on</span>
       <span id="bento-transparency-label">Blur: ON</span>
     </button>
-    <a class="titlebar-chip" href="./index.html" aria-label="Open Universal MD3E Showcase">
+    <a class="titlebar-chip" href="./index.html" aria-label="Universal Spec — Open Universal MD3E Showcase">
       <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>
       <span class="titlebar-chip__optional">Universal Spec</span>
     </a>
@@ -1862,9 +1919,9 @@
 <div class="bento-shell">
   <!-- Dual-Spring Expandable Navigation Rail (80px <-> 220px) -->
   <nav class="bento-rail" id="bento-rail" aria-label="Workspace sections" data-rail-expanded="false">
-    <button type="button" class="bento-rail__item" id="bento-rail-toggle" aria-label="Expand navigation rail" aria-controls="bento-rail" aria-expanded="false" aria-keyshortcuts="[">
+    <button type="button" class="bento-rail__item" id="bento-rail-toggle" aria-label="Expand navigation rail" aria-controls="bento-rail" aria-expanded="false" aria-keyshortcuts="Alt+[" title="Toggle navigation rail (Alt+[)">
       <span class="bento-rail__pill"><span class="material-symbols-outlined" id="bento-rail-toggle-icon" aria-hidden="true">menu</span></span>
-      <span class="bento-rail__label">Collapse</span>
+      <span class="bento-rail__label" id="bento-rail-toggle-label">Expand</span>
     </button>
     <button type="button" class="bento-rail__item" data-bento-view="all" aria-label="All Bento Overview" aria-current="page">
       <span class="bento-rail__indicator" aria-hidden="true"></span>
@@ -1914,20 +1971,25 @@
             <span class="bento-card__eyebrow">Neural Edge Mesh</span>
             <p class="hero-kpi-value tabular-nums" id="hero-uptime-kpi">99.98%</p>
           </div>
-          <span class="bento-morph-shadow">
-            <button
-              type="button"
-              class="bento-morph-cta"
-              id="bento-hero-morph-btn"
-              aria-label="Rebalance edge mesh (morph shape on press)"
-              aria-pressed="false"
-            >
-              <svg class="bento-morph-cta__svg" viewBox="0 0 100 100" aria-hidden="true">
-                <path id="bento-hero-morph-path" d="" />
-              </svg>
-              <span class="material-symbols-outlined bento-morph-cta__icon" aria-hidden="true">bolt</span>
+          <div class="bento-controls-row">
+            <span class="bento-morph-shadow">
+              <button
+                type="button"
+                class="bento-morph-cta"
+                id="bento-hero-morph-btn"
+                aria-label="Rebalance edge mesh (morph shape on press)"
+                aria-pressed="false"
+              >
+                <svg class="bento-morph-cta__svg" viewBox="0 0 100 100" aria-hidden="true">
+                  <path id="bento-hero-morph-path" d="" />
+                </svg>
+                <span class="material-symbols-outlined bento-morph-cta__icon" aria-hidden="true">bolt</span>
+              </button>
+            </span>
+            <button type="button" class="bento-menu-trigger" data-context-trigger aria-label="Actions for Neural Edge Mesh" aria-haspopup="menu" aria-controls="bento-context-menu" aria-expanded="false">
+              <span class="material-symbols-outlined" aria-hidden="true">more_vert</span>
             </button>
-          </span>
+          </div>
         </div>
 
         <div class="bento-well">
@@ -1954,7 +2016,12 @@
             <span class="hero-label-sm">Canary rollout</span>
             <p class="hero-kpi-secondary tabular-nums" id="bento-rollout-kpi">72%</p>
           </div>
-          <span class="status-pill status-pill--tertiary" id="bento-wavy-badge">Wavy active</span>
+          <div class="bento-controls-row">
+            <span class="status-pill status-pill--tertiary" id="bento-wavy-badge">Wavy active</span>
+            <button type="button" class="bento-menu-trigger" data-context-trigger aria-label="Actions for Canary Rollout" aria-haspopup="menu" aria-controls="bento-context-menu" aria-expanded="false">
+              <span class="material-symbols-outlined" aria-hidden="true">more_vert</span>
+            </button>
+          </div>
         </div>
 
         <div class="bento-wavy-stack">
@@ -2026,6 +2093,7 @@
                 <col>
                 <col>
                 <col>
+                <col>
               </colgroup>
               <thead>
                 <tr>
@@ -2033,27 +2101,34 @@
                   <th aria-sort="none"><button type="button" class="bento-sort-trigger" data-sort-col="region" data-sort-active="false">Region <span class="material-symbols-outlined" aria-hidden="true">unfold_more</span></button></th>
                   <th aria-sort="none"><button type="button" class="bento-sort-trigger" data-sort-col="latency" data-sort-active="false">p95 Latency <span class="material-symbols-outlined" aria-hidden="true">unfold_more</span></button></th>
                   <th>State</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody id="telemetry-tbody">
                 <tr data-context-menu="telemetry-row" data-node="edge-iad-01" data-region="us-east" data-latency="11.4">
                   <th>edge-iad-01</th><td>us-east-1</td><td class="tabular-nums">11.4 ms</td><td><span class="status-pill">Healthy</span></td>
+                  <td class="bento-table__actions-cell"><button type="button" class="bento-menu-trigger" data-context-trigger aria-label="Actions for edge-iad-01" aria-haspopup="menu" aria-controls="bento-context-menu" aria-expanded="false"><span class="material-symbols-outlined" aria-hidden="true">more_vert</span></button></td>
                 </tr>
                 <tr data-context-menu="telemetry-row" data-node="edge-fra-04" data-region="eu-central" data-latency="19.4">
                   <th>edge-fra-04</th><td>eu-central-1</td><td class="tabular-nums">19.4 ms</td><td><span class="status-pill">Healthy</span></td>
+                  <td class="bento-table__actions-cell"><button type="button" class="bento-menu-trigger" data-context-trigger aria-label="Actions for edge-fra-04" aria-haspopup="menu" aria-controls="bento-context-menu" aria-expanded="false"><span class="material-symbols-outlined" aria-hidden="true">more_vert</span></button></td>
                 </tr>
                 <tr data-context-menu="telemetry-row" data-node="edge-hnd-02" data-region="ap-northeast" data-latency="15.2">
                   <th>edge-hnd-02</th><td>ap-northeast-1</td><td class="tabular-nums">15.2 ms</td><td><span class="status-pill status-pill--tertiary">Canary</span></td>
+                  <td class="bento-table__actions-cell"><button type="button" class="bento-menu-trigger" data-context-trigger aria-label="Actions for edge-hnd-02" aria-haspopup="menu" aria-controls="bento-context-menu" aria-expanded="false"><span class="material-symbols-outlined" aria-hidden="true">more_vert</span></button></td>
                 </tr>
                 <tr data-context-menu="telemetry-row" data-node="edge-sin-07" data-region="ap-southeast" data-latency="13.6">
                   <th>edge-sin-07</th><td>ap-southeast-1</td><td class="tabular-nums">13.6 ms</td><td><span class="status-pill">Healthy</span></td>
+                  <td class="bento-table__actions-cell"><button type="button" class="bento-menu-trigger" data-context-trigger aria-label="Actions for edge-sin-07" aria-haspopup="menu" aria-controls="bento-context-menu" aria-expanded="false"><span class="material-symbols-outlined" aria-hidden="true">more_vert</span></button></td>
                 </tr>
                 <tr data-context-menu="telemetry-row" data-node="edge-sfo-09" data-region="us-west" data-latency="9.7">
                   <th>edge-sfo-09</th><td>us-west-2</td><td class="tabular-nums">9.7 ms</td><td><span class="status-pill">Healthy</span></td>
+                  <td class="bento-table__actions-cell"><button type="button" class="bento-menu-trigger" data-context-trigger aria-label="Actions for edge-sfo-09" aria-haspopup="menu" aria-controls="bento-context-menu" aria-expanded="false"><span class="material-symbols-outlined" aria-hidden="true">more_vert</span></button></td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <div id="telemetry-filter-status" class="md3e-visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
         </article>
 
         <div
@@ -2079,6 +2154,9 @@
                 </svg>
               </div>
               <button type="button" class="bento-action-btn bento-action-btn--sm-pill" id="btn-vt-expand" aria-label="Expand runtime inspector">Expand</button>
+              <button type="button" class="bento-menu-trigger" data-context-trigger aria-label="Actions for Runtime Event Stream" aria-haspopup="menu" aria-controls="bento-context-menu" aria-expanded="false">
+                <span class="material-symbols-outlined" aria-hidden="true">more_vert</span>
+              </button>
             </div>
           </div>
 
@@ -2108,7 +2186,12 @@
       <article class="bento-card span-4" id="seed-switcher-card" data-bento-views="all telemetry" data-context-menu="bento-card" data-context-title="HCT Seed Palette" data-studio-spotlight>
         <div class="bento-card__header">
           <h2 class="bento-card__title">HCT Seed Palette</h2>
-          <span class="bento-card__eyebrow" id="bento-seed-label">purple</span>
+          <div class="bento-controls-row">
+            <span class="bento-card__eyebrow" id="bento-seed-label">purple</span>
+            <button type="button" class="bento-menu-trigger" data-context-trigger aria-label="Actions for HCT Seed Palette" aria-haspopup="menu" aria-controls="bento-context-menu" aria-expanded="false">
+              <span class="material-symbols-outlined" aria-hidden="true">more_vert</span>
+            </button>
+          </div>
         </div>
         <div class="bento-well bento-well--high">
           <div class="seed-grid" role="group" aria-label="Seed color presets">
@@ -2125,7 +2208,12 @@
       <article class="bento-card span-4" id="blur-toolbar-card" data-bento-views="all stream" data-context-menu="bento-card" data-context-title="Adaptive Blur Toolbar" data-studio-spotlight>
         <div class="bento-card__header">
           <h2 class="bento-card__title">Adaptive Blur Toolbar</h2>
-          <span class="bento-card__eyebrow" id="bento-toolbar-mode-label">floating · md3e-blur-primary</span>
+          <div class="bento-controls-row">
+            <span class="bento-card__eyebrow" id="bento-toolbar-mode-label">floating · md3e-blur-primary</span>
+            <button type="button" class="bento-menu-trigger" data-context-trigger aria-label="Actions for Adaptive Blur Toolbar" aria-haspopup="menu" aria-controls="bento-context-menu" aria-expanded="false">
+              <span class="material-symbols-outlined" aria-hidden="true">more_vert</span>
+            </button>
+          </div>
         </div>
         <div class="bento-well bento-well--highest bento-well--blur-stage">
           <svg class="bento-wave-backdrop" viewBox="0 0 360 88" preserveAspectRatio="none" aria-hidden="true">
@@ -2279,7 +2367,7 @@
     <button type="button" class="studio-tuner__btn" id="btn-studio-reset">Reset</button>
   </div>
 
-  <pre id="studio-css-output" class="studio-scroll-fade" aria-label="Generated Personal Studio CSS patch"></pre>
+  <pre id="studio-css-output" class="studio-scroll-fade" role="region" tabindex="0" aria-label="Generated Personal Studio CSS patch"></pre>
   </div>
 </aside>
 
@@ -2288,10 +2376,11 @@
   <div class="studio-cmd-dialog__head">
     <h2 class="md3e-visually-hidden" id="studio-cmd-title">Personal Studio Command Palette</h2>
     <span class="material-symbols-outlined" aria-hidden="true">terminal</span>
-    <input type="search" class="studio-cmd-dialog__input" id="studio-cmd-input" placeholder="Search commands (Theme, Seed, Rail, Tuner, Harmonize, Expand, All Bento)..." aria-label="Filter studio commands" autocomplete="off">
-    <button type="button" class="studio-tuner__btn" id="btn-studio-cmd-close" aria-label="Close command palette">Esc</button>
+    <input type="search" class="studio-cmd-dialog__input" id="studio-cmd-input" role="combobox" aria-autocomplete="list" aria-controls="studio-cmd-list" aria-expanded="false" placeholder="Search commands (Theme, Seed, Rail, Tuner, Harmonize, Expand, All Bento)..." aria-label="Filter studio commands" autocomplete="off">
+    <button type="button" class="studio-tuner__btn" id="btn-studio-cmd-close" aria-label="Esc — Close command palette">Esc</button>
   </div>
   <div class="studio-cmd-dialog__list studio-scroll-fade" id="studio-cmd-list" role="listbox" aria-label="Studio commands"></div>
+  <div id="studio-cmd-status" class="md3e-visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 </dialog>
 
 <!-- Scoped Desktop Context Menu ([data-context-menu]) -->
@@ -2329,7 +2418,7 @@
   import { createSpringAnimator, synthesizeSpringLinearCss } from '../tokens/md3e-spring.js';
   import { createShapeMorpher } from '../tokens/md3e-morph.js';
   import { applyDynamicSeed, clearDynamicSeed, normalizeHex } from '../tokens/md3e-dynamic-color.js';
-  import { initPersonalStudio } from '../tokens/md3e-studio.js';
+  import { initPersonalStudio, syncAriaToggleState, createPoliteAnnouncer } from '../tokens/md3e-studio.js';
 
   const STORAGE_THEME_KEY = 'md3e-shared-theme';
   const STORAGE_SEED_KEY = 'md3e-shared-seed';
@@ -2464,8 +2553,8 @@
     const blurOn = !isSolid;
     rtBtn.setAttribute('aria-pressed', String(blurOn));
     rtBtn.setAttribute('aria-label', blurOn
-      ? 'Toggle optical backdrop blur (Blur: ON)'
-      : 'Toggle optical backdrop blur (Blur: Solid)');
+      ? 'Blur: ON — Toggle optical backdrop blur'
+      : 'Blur: Solid — Toggle optical backdrop blur');
     if (rtIcon) rtIcon.textContent = blurOn ? 'blur_on' : 'blur_off';
     if (rtLabel) rtLabel.textContent = blurOn ? 'Blur: ON' : 'Blur: Solid';
   }
@@ -2699,9 +2788,12 @@
 
   // Switches & Physical Sliding Segmented Pill Indicator (`md3e-spring.js`)
   document.querySelectorAll('.bento-switch').forEach((sw) => {
+    if (sw.id === 'btn-studio-hdr') return;
     sw.addEventListener('click', () => {
-      const next = sw.getAttribute('aria-pressed') !== 'true';
-      sw.setAttribute('aria-pressed', String(next));
+      const isSwitch = sw.getAttribute('role') === 'switch';
+      const attr = isSwitch ? 'aria-checked' : 'aria-pressed';
+      const next = sw.getAttribute(attr) !== 'true';
+      syncAriaToggleState(sw, next);
       showToast(`${sw.querySelector('span')?.textContent}: ${next ? 'ON' : 'OFF'}`);
     });
   });
@@ -2786,6 +2878,7 @@
   const bentoRail = document.getElementById('bento-rail');
   const bentoRailToggle = document.getElementById('bento-rail-toggle');
   const bentoRailToggleIcon = document.getElementById('bento-rail-toggle-icon');
+  const bentoRailToggleLabel = document.getElementById('bento-rail-toggle-label');
   const bentoGrid = document.getElementById('bento-grid');
   const bentoSplitRow = document.getElementById('bento-split-row');
   const bentoSplitHandle = document.getElementById('bento-split-handle');
@@ -2823,6 +2916,7 @@
     bentoRail.dataset.railExpanded = String(expanded);
     bentoRailToggle.setAttribute('aria-expanded', String(expanded));
     bentoRailToggle.setAttribute('aria-label', expanded ? 'Collapse navigation rail' : 'Expand navigation rail');
+    if (bentoRailToggleLabel) bentoRailToggleLabel.textContent = expanded ? 'Collapse' : 'Expand';
     if (bentoRailToggleIcon) bentoRailToggleIcon.textContent = expanded ? 'menu_open' : 'menu';
     const { k, z } = getActiveStudioSpringParams(380, 0.80);
     railSpring.configure({ stiffness: k, damping: Math.max(0.74, z) });
@@ -3007,11 +3101,21 @@
   // Table filter & column sort
   const filterInput = document.getElementById('table-filter-input');
   const tbody = document.getElementById('telemetry-tbody');
+  const filterAnnouncer = createPoliteAnnouncer(document.getElementById('telemetry-filter-status'), { debounceMs: 250 });
   filterInput.addEventListener('input', () => {
     const q = filterInput.value.trim().toLowerCase();
-    tbody.querySelectorAll('tr').forEach((row) => {
-      row.hidden = Boolean(q && !row.textContent.toLowerCase().includes(q));
+    const rows = [...tbody.querySelectorAll('tr')];
+    let visibleCount = 0;
+    rows.forEach((row) => {
+      const hide = Boolean(q && !row.textContent.toLowerCase().includes(q));
+      row.hidden = hide;
+      if (!hide) visibleCount += 1;
     });
+    filterAnnouncer.announce(
+      visibleCount === 0
+        ? `No cluster nodes matching "${filterInput.value.trim()}"`
+        : `Showing ${visibleCount} of ${rows.length} cluster nodes`,
+    );
     studioApi?.refreshBindings();
   });
 
@@ -3070,6 +3174,7 @@
   const ctxMetaLabel = document.getElementById('ctx-menu-meta');
   const ctxItems = [...ctxMenu.querySelectorAll('[role="menuitem"]')];
   let activeCtxHost = null;
+  let activeCtxTriggerEl = null;
   let lastCtxFocusEl = null;
   let ctxTarget = 0;
 
@@ -3096,6 +3201,10 @@
     if (!ctxWrap || ctxWrap.hidden || (ctxTarget === 0 && !immediate)) return;
     ctxTarget = 0;
     ctxMenu.dataset.closing = 'true';
+    if (activeCtxTriggerEl instanceof HTMLElement) {
+      activeCtxTriggerEl.setAttribute('aria-expanded', 'false');
+      activeCtxTriggerEl = null;
+    }
     if (restoreFocus && lastCtxFocusEl instanceof HTMLElement) {
       try { lastCtxFocusEl.focus({ preventScroll: true, focusVisible: !viaPointer }); } catch { lastCtxFocusEl.focus(); }
     }
@@ -3109,10 +3218,17 @@
     }
   }
 
-  function openScopedContextMenu(hostEl, clientX, clientY) {
+  function openScopedContextMenu(hostEl, clientX, clientY, triggerEl = null) {
     const wasHidden = ctxWrap.hidden;
+    if (activeCtxTriggerEl instanceof HTMLElement && activeCtxTriggerEl !== triggerEl) {
+      activeCtxTriggerEl.setAttribute('aria-expanded', 'false');
+    }
     activeCtxHost = hostEl;
-    if (wasHidden || !ctxWrap.contains(document.activeElement)) {
+    activeCtxTriggerEl = triggerEl instanceof HTMLElement ? triggerEl : null;
+    if (activeCtxTriggerEl) {
+      activeCtxTriggerEl.setAttribute('aria-expanded', 'true');
+      lastCtxFocusEl = activeCtxTriggerEl;
+    } else if (wasHidden || !ctxWrap.contains(document.activeElement)) {
       lastCtxFocusEl = document.activeElement;
     }
     const isRow = hostEl.dataset.contextMenu === 'telemetry-row';
@@ -3153,6 +3269,20 @@
     ctxSpring.setTarget(1);
     ctxItems[0]?.focus({ preventScroll: true });
   }
+
+  document.querySelectorAll('[data-context-trigger]').forEach((triggerBtn) => {
+    triggerBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const host = triggerBtn.closest('[data-context-menu]');
+      if (!host) return;
+      if (!ctxWrap.hidden && ctxTarget === 1 && activeCtxTriggerEl === triggerBtn) {
+        closeContextMenu({ restoreFocus: true });
+        return;
+      }
+      const rect = triggerBtn.getBoundingClientRect();
+      openScopedContextMenu(host, rect.left, rect.bottom + 4, triggerBtn);
+    });
+  });
 
   document.addEventListener('contextmenu', (e) => {
     if (e.shiftKey) return; // Keep Shift+Right-Click browser DevTools inspection intact
@@ -3238,7 +3368,11 @@
   });
 
   document.addEventListener('pointerdown', (e) => {
-    if (!ctxWrap.hidden && !(e.target instanceof Node && ctxWrap.contains(e.target))) {
+    if (
+      !ctxWrap.hidden
+      && !(e.target instanceof Node && ctxWrap.contains(e.target))
+      && !(activeCtxTriggerEl && e.target instanceof Node && activeCtxTriggerEl.contains(e.target))
+    ) {
       closeContextMenu({ viaPointer: true });
     }
   });
@@ -3274,6 +3408,7 @@
   const cmdCloseBtn = document.getElementById('btn-studio-cmd-close');
   const cmdInput = document.getElementById('studio-cmd-input');
   const cmdList = document.getElementById('studio-cmd-list');
+  const cmdAnnouncer = createPoliteAnnouncer(document.getElementById('studio-cmd-status'));
   const skipLinkEl = document.querySelector('.skip-link');
   const getTunerApi = () => window.__MD3E_TUNER__ || studioApi;
 
@@ -3863,7 +3998,12 @@
 
   function setStudioProfile(active) {
     root.dataset.studioProfile = active ? 'personal-studio' : 'base';
-    if (profileToggleBtn) profileToggleBtn.setAttribute('aria-pressed', String(active));
+    if (profileToggleBtn) {
+      profileToggleBtn.setAttribute('aria-pressed', String(active));
+      profileToggleBtn.setAttribute('aria-label', active
+        ? 'Studio: ON — Toggle Layer 4 Personal Studio profile'
+        : 'Studio: Base — Toggle Layer 4 Personal Studio profile');
+    }
     if (profileLabel) profileLabel.textContent = active ? 'Studio: ON' : 'Studio: Base';
     if (!active && tunerTarget === 1) {
       setTunerOpen(false);
@@ -4150,11 +4290,15 @@
     if (!filteredCmds.length) {
       const empty = document.createElement('div');
       empty.className = 'studio-cmd-dialog__empty';
-      empty.textContent = `No commands matching "${q}"`;
+      const emptyMsg = `No commands matching "${q}"`;
+      empty.textContent = emptyMsg;
       cmdList.appendChild(empty);
+      cmdInput?.removeAttribute('aria-activedescendant');
+      cmdAnnouncer.announce(emptyMsg, { immediate: true });
       return;
     }
 
+    cmdAnnouncer.clear();
     filteredCmds.forEach((cmd, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -4171,6 +4315,10 @@
       btn.addEventListener('click', () => executeStudioCommand(cmd));
       cmdList.appendChild(btn);
     });
+    const activeCmd = filteredCmds[selectedCmdIdx];
+    if (activeCmd) {
+      cmdInput?.setAttribute('aria-activedescendant', activeCmd.id);
+    }
     cmdList.querySelector('.studio-cmd-item[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
     getTunerApi()?.refreshBindings?.();
   }
@@ -4182,6 +4330,10 @@
     items?.forEach((item, idx) => {
       item.setAttribute('aria-selected', String(idx === selectedCmdIdx));
     });
+    const activeCmd = filteredCmds[selectedCmdIdx];
+    if (activeCmd) {
+      cmdInput?.setAttribute('aria-activedescendant', activeCmd.id);
+    }
     cmdList?.querySelector('.studio-cmd-item[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }
 
@@ -4191,6 +4343,8 @@
     if (suppressFocusRestore) cmdSuppressRestoreFocus = true;
     cmdTarget = 0;
     cmdDialog.dataset.closing = 'true';
+    cmdInput?.setAttribute('aria-expanded', 'false');
+    cmdInput?.removeAttribute('aria-activedescendant');
     if (immediate || rmQuery.matches) {
       cmdSpring.stop();
       finalizeCmdDialogClose();
@@ -4221,6 +4375,7 @@
       if (cmdInput) cmdInput.value = '';
       selectedCmdIdx = 0;
       renderCommandList();
+      cmdInput?.setAttribute('aria-expanded', 'true');
       cmdSpring.snap(0);
       cmdDialog.showModal();
     }
@@ -4280,6 +4435,9 @@
   cmdDialog?.addEventListener('close', () => {
     cmdTarget = 0;
     delete cmdDialog.dataset.closing;
+    cmdInput?.setAttribute('aria-expanded', 'false');
+    cmdInput?.removeAttribute('aria-activedescendant');
+    cmdAnnouncer.clear();
     cmdDialog.style.opacity = '';
     cmdDialog.style.transform = '';
     cmdDialog.style.removeProperty('--cmd-backdrop-progress');
@@ -4289,7 +4447,7 @@
     cmdCloseHandled = false;
   });
 
-  // Global Keyboard Shortcuts (Ctrl+K Command Palette, Escape Context/Modal/Tuner, `[` Navigation Rail)
+  // Global Keyboard Shortcuts (Ctrl+K Command Palette, Escape Context/Modal/Tuner, Alt+[ Navigation Rail)
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
       e.preventDefault();
@@ -4317,14 +4475,19 @@
     }
     const target = e.target;
     const inEditable = target instanceof Element && target.matches(':read-write, select, input, textarea');
-    if (!inEditable && !e.ctrlKey && !e.metaKey && !e.altKey && e.key === '[' && window.innerWidth >= 840) {
+    if (!inEditable && e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'BracketLeft' && window.innerWidth >= 840) {
       e.preventDefault();
       setBentoRailExpanded(railTarget !== 1);
     }
   });
 
   document.querySelectorAll('[data-toast-msg]').forEach((el) => {
-    el.addEventListener('click', () => showToast(el.dataset.toastMsg));
+    el.addEventListener('click', () => {
+      if (el.hasAttribute('aria-pressed')) {
+        syncAriaToggleState(el, el.getAttribute('aria-pressed') !== 'true');
+      }
+      showToast(el.dataset.toastMsg);
+    });
   });
   document.getElementById('btn-deploy-snapshot').addEventListener('click', () => showToast('Snapshot queued'));
 </script>
