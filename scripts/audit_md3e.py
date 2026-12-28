@@ -344,7 +344,28 @@ FULL_RADIUS_VALUE_RE = re.compile(
     r"(?:var\(\s*--md-sys-shape-corner-full\s*\)|\b9999px\b|\b999px\b)"
 )
 
-TOKEN_FILE_HINTS = ("tokens", "theme", "palette", "design-system", "md3e-")
+TOKEN_FILE_HINTS = ("tokens", "theme", "palette", "design-system")
+EXPLICIT_TOKEN_FILES = frozenset({
+    "md3e-tokens.css",
+    "md3e-palettes.css",
+    "md3e-shapes.css",
+    "md3e-motion.css",
+    "md3e-blur.css",
+    "md3e-contrast.css",
+    "md3e-theme.css",
+    "tailwind.config.js",
+})
+APPROVED_MOTION_VAR_RE = re.compile(
+    r"var\(\s*--(?:md-sys-motion|md-bento-motion|md-comp)-[a-z0-9-]+(?:\s*,[^)]*)?\s*\)",
+    re.IGNORECASE,
+)
+BENTO_OUTLINED_CONTROL_RE = re.compile(
+    r"(?:--outlined\b|\b(?:input|select|textarea|fieldset|hr)\b|"
+    r"\.(?:md3e-(?:btn|icon-btn|checkbox|radio|switch|chip|text-field|field|select|menu|dialog|datepicker|range|divider)|"
+    r"split-btn|btn-group|toggle-btn|wavy-slider|nav-rail|nav-bar|fab-menu))",
+    re.IGNORECASE,
+)
+FOCUS_NOT_VISIBLE_RE = re.compile(r":focus\s*:not\(\s*:focus-visible\s*\)", re.IGNORECASE)
 
 
 @dataclass
@@ -527,6 +548,54 @@ def _extract_keyframe_props(cleaned_css: str) -> dict[str, set[str]]:
 
 OPAQUE_HEX_RE = re.compile(r"^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})$")
 SYS_COLOR_VAR_RE = re.compile(r"^var\(\s*(--md-sys-color-[a-z0-9-]+)(?:\s*,[^)]*)?\s*\)$", re.IGNORECASE)
+CSS_NAMED_COLORS: dict[str, str] = {
+    "aliceblue": "#f0f8ff", "antiquewhite": "#faebd7", "aqua": "#00ffff", "aquamarine": "#7fffd4",
+    "azure": "#f0ffff", "beige": "#f5f5dc", "bisque": "#ffe4c4", "black": "#000000",
+    "blanchedalmond": "#ffebcd", "blue": "#0000ff", "blueviolet": "#8a2be2", "brown": "#a52a2a",
+    "burlywood": "#deb887", "cadetblue": "#5f9ea0", "chartreuse": "#7fff00", "chocolate": "#d2691e",
+    "coral": "#ff7f50", "cornflowerblue": "#6495ed", "cornsilk": "#fff8dc", "crimson": "#dc143c",
+    "cyan": "#00ffff", "darkblue": "#00008b", "darkcyan": "#008b8b", "darkgoldenrod": "#b8860b",
+    "darkgray": "#a9a9a9", "darkgreen": "#006400", "darkgrey": "#a9a9a9", "darkkhaki": "#bdb76b",
+    "darkmagenta": "#8b008b", "darkolivegreen": "#556b2f", "darkorange": "#ff8c00", "darkorchid": "#9932cc",
+    "darkred": "#8b0000", "darksalmon": "#e9967a", "darkseagreen": "#8fbc8f", "darkslateblue": "#483d8b",
+    "darkslategray": "#2f4f4f", "darkslategrey": "#2f4f4f", "darkturquoise": "#00ced1", "darkviolet": "#9400d3",
+    "deeppink": "#ff1493", "deepskyblue": "#00bfff", "dimgray": "#696969", "dimgrey": "#696969",
+    "dodgerblue": "#1e90ff", "firebrick": "#b22222", "floralwhite": "#fffaf0", "forestgreen": "#228b22",
+    "fuchsia": "#ff00ff", "gainsboro": "#dcdcdc", "ghostwhite": "#f8f8ff", "gold": "#ffd700",
+    "goldenrod": "#daa520", "gray": "#808080", "green": "#008000", "greenyellow": "#adff2f",
+    "grey": "#808080", "honeydew": "#f0fff0", "hotpink": "#ff69b4", "indianred": "#cd5c5c",
+    "indigo": "#4b0082", "ivory": "#fffff0", "khaki": "#f0e68c", "lavender": "#e6e6fa",
+    "lavenderblush": "#fff0f5", "lawngreen": "#7cfc00", "lemonchiffon": "#fffacd", "lightblue": "#add8e6",
+    "lightcoral": "#f08080", "lightcyan": "#e0ffff", "lightgoldenrodyellow": "#fafad2", "lightgray": "#d3d3d3",
+    "lightgreen": "#90ee90", "lightgrey": "#d3d3d3", "lightpink": "#ffb6c1", "lightsalmon": "#ffa07a",
+    "lightseagreen": "#20b2aa", "lightskyblue": "#87cefa", "lightslategray": "#778899", "lightslategrey": "#778899",
+    "lightsteelblue": "#b0c4de", "lightyellow": "#ffffe0", "lime": "#00ff00", "limegreen": "#32cd32",
+    "linen": "#faf0e6", "magenta": "#ff00ff", "maroon": "#800000", "mediumaquamarine": "#66cdaa",
+    "mediumblue": "#0000cd", "mediumorchid": "#ba55d3", "mediumpurple": "#9370db", "mediumseagreen": "#3cb371",
+    "mediumslateblue": "#7b68ee", "mediumspringgreen": "#00fa9a", "mediumturquoise": "#48d1cc",
+    "mediumvioletred": "#c71585", "midnightblue": "#191970", "mintcream": "#f5fffa", "mistyrose": "#ffe4e1",
+    "moccasin": "#ffe4b5", "navajowhite": "#ffdead", "navy": "#000080", "oldlace": "#fdf5e6",
+    "olive": "#808000", "olivedrab": "#6b8e23", "orange": "#ffa500", "orangered": "#ff4500",
+    "orchid": "#da70d6", "palegoldenrod": "#eee8aa", "palegreen": "#98fb98", "paleturquoise": "#afeeee",
+    "palevioletred": "#db7093", "papayawhip": "#ffefd5", "peachpuff": "#ffdab9", "peru": "#cd853f",
+    "pink": "#ffc0cb", "plum": "#dda0dd", "powderblue": "#b0e0e6", "purple": "#800080",
+    "rebeccapurple": "#663399", "red": "#ff0000", "rosybrown": "#bc8f8f", "royalblue": "#4169e1",
+    "saddlebrown": "#8b4513", "salmon": "#fa8072", "sandybrown": "#f4a460", "seagreen": "#2e8b57",
+    "seashell": "#fff5ee", "sienna": "#a0522d", "silver": "#c0c0c0", "skyblue": "#87ceeb",
+    "slateblue": "#6a5acd", "slategray": "#708090", "slategrey": "#708090", "snow": "#fffafa",
+    "springgreen": "#00ff7f", "steelblue": "#4682b4", "tan": "#d2b48c", "teal": "#008080",
+    "thistle": "#d8bfd8", "tomato": "#ff6347", "turquoise": "#40e0d0", "violet": "#ee82ee",
+    "wheat": "#f5deb3", "white": "#ffffff", "whitesmoke": "#f5f5f5", "yellow": "#ffff00",
+    "yellowgreen": "#9acd32",
+}
+RGB_FUNC_RE = re.compile(
+    r"^rgba?\(\s*([0-9.]+%?)\s*(?:,|\s)\s*([0-9.]+%?)\s*(?:,|\s)\s*([0-9.]+%?)(?:\s*(?:,|/)\s*([0-9.]+%?))?\s*\)$",
+    re.IGNORECASE,
+)
+HSL_FUNC_RE = re.compile(
+    r"^hsla?\(\s*(-?[0-9.]+(?:deg|rad|grad|turn)?)\s*(?:,|\s)\s*([0-9.]+)%\s*(?:,|\s)\s*([0-9.]+)%(?:\s*(?:,|/)\s*([0-9.]+%?))?\s*\)$",
+    re.IGNORECASE,
+)
 CANONICAL_COLOR_PAIRS = (
     ("primary", "on-primary"),
     ("primary-container", "on-primary-container"),
@@ -547,16 +616,109 @@ CANONICAL_COLOR_PAIRS = (
 )
 
 
-def _srgb_luminance(hex_color: str) -> float:
-    h = hex_color.strip().lstrip("#")
-    if len(h) == 3:
-        h = "".join(c * 2 for c in h)
-    r, g, b = (int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+def _srgb_tuple_luminance(rgb: tuple[float, float, float]) -> float:
+    r, g, b = rgb
 
     def _chan(v: float) -> float:
         return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
 
     return 0.2126 * _chan(r) + 0.7152 * _chan(g) + 0.0722 * _chan(b)
+
+
+def _parse_alpha_token(tok: str | None) -> float:
+    if tok is None:
+        return 1.0
+    t = tok.strip()
+    if t.endswith("%"):
+        return max(0.0, min(1.0, float(t[:-1]) / 100.0))
+    return max(0.0, min(1.0, float(t)))
+
+
+def _parse_css_color_rgb(raw: str) -> tuple[float, float, float] | None:
+    """Parse opaque hex, rgb()/rgba(), hsl()/hsla(), or CSS named color to normalized (r, g, b)."""
+    val = strip_important(raw).strip().lower()
+    if not val:
+        return None
+    if val in CSS_NAMED_COLORS:
+        val = CSS_NAMED_COLORS[val]
+    if OPAQUE_HEX_RE.fullmatch(val):
+        h = val.lstrip("#")
+        if len(h) == 3:
+            h = "".join(c * 2 for c in h)
+        return tuple(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))  # type: ignore[return-value]
+
+    m_rgb = RGB_FUNC_RE.fullmatch(val)
+    if m_rgb:
+        try:
+            alpha = _parse_alpha_token(m_rgb.group(4))
+            if alpha < 0.999:
+                return None
+            chans: list[float] = []
+            for g in m_rgb.groups()[:3]:
+                if g.endswith("%"):
+                    chans.append(max(0.0, min(1.0, float(g[:-1]) / 100.0)))
+                else:
+                    chans.append(max(0.0, min(1.0, float(g) / 255.0)))
+            return (chans[0], chans[1], chans[2])
+        except ValueError:
+            return None
+
+    m_hsl = HSL_FUNC_RE.fullmatch(val)
+    if m_hsl:
+        try:
+            alpha = _parse_alpha_token(m_hsl.group(4))
+            if alpha < 0.999:
+                return None
+            hue_str = m_hsl.group(1)
+            if hue_str.endswith("turn"):
+                hue_deg = float(hue_str[:-4]) * 360.0
+            elif hue_str.endswith("rad"):
+                hue_deg = float(hue_str[:-3]) * (180.0 / 3.141592653589793)
+            elif hue_str.endswith("grad"):
+                hue_deg = float(hue_str[:-4]) * 0.9
+            elif hue_str.endswith("deg"):
+                hue_deg = float(hue_str[:-3])
+            else:
+                hue_deg = float(hue_str)
+            h = (hue_deg % 360.0) / 360.0
+            s = max(0.0, min(1.0, float(m_hsl.group(2)) / 100.0))
+            l_val = max(0.0, min(1.0, float(m_hsl.group(3)) / 100.0))
+            if s == 0.0:
+                return (l_val, l_val, l_val)
+            q = l_val * (1.0 + s) if l_val < 0.5 else l_val + s - l_val * s
+            p = 2.0 * l_val - q
+
+            def _hue2rgb(t: float) -> float:
+                t = t % 1.0
+                if t < 1.0 / 6.0:
+                    return p + (q - p) * 6.0 * t
+                if t < 0.5:
+                    return q
+                if t < 2.0 / 3.0:
+                    return p + (q - p) * (2.0 / 3.0 - t) * 6.0
+                return p
+
+            return (_hue2rgb(h + 1.0 / 3.0), _hue2rgb(h), _hue2rgb(h - 1.0 / 3.0))
+        except ValueError:
+            return None
+
+    return None
+
+
+def _srgb_luminance(hex_color: str) -> float:
+    rgb = _parse_css_color_rgb(hex_color)
+    if rgb is None:
+        h = hex_color.strip().lstrip("#")
+        if len(h) == 3:
+            h = "".join(c * 2 for c in h)
+        rgb = tuple(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))  # type: ignore[assignment]
+    return _srgb_tuple_luminance(rgb)
+
+
+def srgb_contrast_ratio_rgb(rgb_a: tuple[float, float, float], rgb_b: tuple[float, float, float]) -> float:
+    la = _srgb_tuple_luminance(rgb_a)
+    lb = _srgb_tuple_luminance(rgb_b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 
 
 def srgb_contrast_ratio(hex_a: str, hex_b: str) -> float:
@@ -728,10 +890,41 @@ def _parse_css_file_cached(
     return parsed
 
 
-def is_token_file(path: pathlib.Path) -> bool:
+def _is_custom_property_only_css(rules: list[RuleBlock]) -> bool:
+    """Return True when parsed CSS defines custom properties without standard component layout rules."""
+    if not rules:
+        return False
+    has_custom_prop = False
+    for rule in rules:
+        if rule.custom_color_vars:
+            has_custom_prop = True
+        for prop, _, _, _ in rule.declarations:
+            if prop.startswith("--"):
+                has_custom_prop = True
+            elif prop not in ("color-scheme", "dynamic-range-limit"):
+                return False
+    return has_custom_prop
+
+
+def is_token_file(path: pathlib.Path, css_text: str | None = None) -> bool:
     name = path.name.lower()
     posix = str(path).replace("\\", "/").lower()
-    return any(h in name for h in TOKEN_FILE_HINTS) or "/tokens/" in posix
+    if "/tokens/" in posix or posix.startswith("tokens/"):
+        return True
+    if name in EXPLICIT_TOKEN_FILES:
+        return True
+    if any(h in name for h in TOKEN_FILE_HINTS):
+        return True
+    if css_text is not None and path.suffix.lower() in CSS_EXTENSIONS:
+        parsed = parse_css(css_text, base_line=1)
+        if _is_custom_property_only_css(parsed.rules):
+            return True
+    return False
+
+
+def _has_reduced_transparency_fallback(rules: list[RuleBlock]) -> bool:
+    """Return True iff at least one @media (prefers-reduced-transparency: reduce) rule has a non-empty declaration."""
+    return any(rule.in_reduced_transparency and bool(rule.declarations) for rule in rules)
 
 
 def strip_css_comments(text: str) -> str:
@@ -1049,6 +1242,31 @@ def _extract_color_role(val: str) -> str | None:
     return name[len("--md-sys-color-"):] if name.startswith("--md-sys-color-") else None
 
 
+def _parse_font_size_px(value: str) -> float | None:
+    clean = strip_important(value).strip()
+    px = parse_px(clean)
+    if px is not None:
+        return px
+    m_rel = re.fullmatch(r"(-?\d*\.?\d+)\s*(rem|em)", clean, re.IGNORECASE)
+    if m_rel:
+        return float(m_rel.group(1)) * 16.0
+    m_pt = re.fullmatch(r"(-?\d*\.?\d+)\s*pt", clean, re.IGNORECASE)
+    if m_pt:
+        return float(m_pt.group(1)) * (4.0 / 3.0)
+    return None
+
+
+def _is_container_role(role: str) -> bool:
+    if role.startswith(("on-", "inverse-on-")):
+        return False
+    return (
+        role in ("primary", "secondary", "tertiary", "error", "inverse-surface")
+        or role.endswith("-container")
+        or role.startswith("surface")
+        or bool(re.match(r"^(?:primary|secondary|tertiary)-fixed(?:-dim)?$", role))
+    )
+
+
 def check_role_pairing_and_contrast(
     cx,
     decls: list[tuple[str, str, int, str]],
@@ -1065,7 +1283,7 @@ def check_role_pairing_and_contrast(
         elif prop == "color":
             fg_decl = (value, lineno, raw)
         elif prop == "font-size":
-            px = parse_px(strip_important(value))
+            px = _parse_font_size_px(value)
             if px is not None:
                 font_size_px = px
         elif prop == "font-weight":
@@ -1085,21 +1303,37 @@ def check_role_pairing_and_contrast(
     fg_role = _extract_color_role(fg_val)
     if bg_role and fg_role:
         mismatch = False
-        if bg_role in ("primary", "secondary", "tertiary", "error"):
-            if (fg_role.startswith("on-") or fg_role.startswith("inverse-on-")) and fg_role != f"on-{bg_role}":
+        if bg_role == fg_role:
+            mismatch = True
+        elif bg_role in ("primary", "secondary", "tertiary", "error"):
+            if (
+                fg_role.startswith(("on-", "inverse-on-")) and fg_role != f"on-{bg_role}"
+            ) or _is_container_role(fg_role):
                 mismatch = True
         elif bg_role.endswith("-container") and not bg_role.startswith("surface-"):
-            if (fg_role.startswith("on-") or fg_role.startswith("inverse-on-")) and fg_role != f"on-{bg_role}":
+            if (
+                fg_role.startswith(("on-", "inverse-on-")) and fg_role != f"on-{bg_role}"
+            ) or _is_container_role(fg_role):
                 mismatch = True
         elif bg_role.startswith("surface"):
-            if re.match(r"^(?:on-(?:primary|secondary|tertiary|error)|inverse-on-surface)", fg_role):
+            if (
+                re.match(r"^(?:on-(?:primary|secondary|tertiary|error)|inverse-on-surface)", fg_role)
+                or fg_role.startswith("surface")
+                or fg_role.endswith("-container")
+                or bool(re.match(r"^(?:primary|secondary|tertiary)-fixed(?:-dim)?$", fg_role))
+                or fg_role == "inverse-surface"
+            ):
                 mismatch = True
         elif bg_role == "inverse-surface":
-            if (fg_role.startswith("on-") or fg_role.startswith("inverse-on-")) and fg_role != "inverse-on-surface":
+            if (
+                fg_role.startswith(("on-", "inverse-on-")) and fg_role != "inverse-on-surface"
+            ) or _is_container_role(fg_role):
                 mismatch = True
         elif re.match(r"^(primary|secondary|tertiary)-fixed(?:-dim)?$", bg_role):
             base = bg_role.split("-")[0]
-            if fg_role.startswith(("on-", "inverse-on-")) and fg_role not in (f"on-{base}-fixed", f"on-{base}-fixed-variant"):
+            if (
+                fg_role.startswith(("on-", "inverse-on-")) and fg_role not in (f"on-{base}-fixed", f"on-{base}-fixed-variant")
+            ) or _is_container_role(fg_role):
                 mismatch = True
 
         if mismatch:
@@ -1113,15 +1347,17 @@ def check_role_pairing_and_contrast(
     if cx.token_file or is_data_view:
         return
 
-    bg_hex = strip_important(bg_val).strip()
-    fg_hex = strip_important(fg_val).strip()
-    if OPAQUE_HEX_RE.fullmatch(bg_hex) and OPAQUE_HEX_RE.fullmatch(fg_hex):
-        ratio = srgb_contrast_ratio(fg_hex, bg_hex)
+    bg_clean = strip_important(bg_val).strip()
+    fg_clean = strip_important(fg_val).strip()
+    bg_rgb = _parse_css_color_rgb(bg_clean)
+    fg_rgb = _parse_css_color_rgb(fg_clean)
+    if bg_rgb is not None and fg_rgb is not None:
+        ratio = srgb_contrast_ratio_rgb(fg_rgb, bg_rgb)
         min_ratio = 3.0 if (font_size_px >= 24.0 or (is_bold and font_size_px >= 18.67)) else 4.5
         if ratio < min_ratio:
             cx.add(
                 "MD3E024", "error",
-                f"WCAG contrast failure: {fg_hex} on {bg_hex} is {ratio:.2f}:1 (< {min_ratio:.1f}:1 minimum).",
+                f"WCAG contrast failure: {fg_clean} on {bg_clean} is {ratio:.2f}:1 (< {min_ratio:.1f}:1 minimum).",
                 "Use an official semantic container/`on-` role pair or adjust tone separation to meet WCAG AA contrast.",
                 cx.path, lineno, snippet,
             )
@@ -1203,8 +1439,17 @@ def check_motion(cx, prop, value, lineno, line, in_reduced_motion: bool = False)
 
     segments = split_top_level_commas(strip_important(value))
     for seg in segments:
-        if is_var(seg) or LINEAR_SPRING_RE.search(seg):
+        if LINEAR_SPRING_RE.search(seg):
             continue
+
+        if APPROVED_MOTION_VAR_RE.search(seg):
+            remainder = APPROVED_MOTION_VAR_RE.sub(" ", seg)
+            rem_beziers = [b.group(0) for b in CUBIC_BEZIER_CALL_RE.finditer(remainder)]
+            rem_bad_curve = bool(CURVE_FUNC_RE.search(remainder)) and not (
+                rem_beziers and all(_is_official_bezier(b) for b in rem_beziers)
+            )
+            if not EASING_KEYWORD_RE.search(remainder) and not rem_bad_curve:
+                continue
 
         stripped = seg.strip()
         if in_reduced_motion and (
@@ -1246,11 +1491,16 @@ def check_shadow(cx, prop, value, lineno, line) -> None:
                cx.path, lineno, line)
 
 
-def check_bento_decl(cx, prop, value, lineno, line, *, in_forced_colors: bool = False) -> None:
+def check_bento_decl(cx, prop, value, lineno, line, *, in_forced_colors: bool = False, selector: str = "") -> None:
     if getattr(cx, "mode", "strict") not in ("desktop-bento", "personal-studio") or cx.token_file or in_forced_colors:
+        return
+    posix_path = cx.path.replace("\\", "/").lower()
+    if "/assets/components/" in f"/{posix_path}" or posix_path.startswith("assets/components/"):
         return
     clean_v = strip_important(value).lower()
     if prop in BORDER_PROPS:
+        if selector and BENTO_OUTLINED_CONTROL_RE.search(selector):
+            return
         if re.search(r"\b1px\b", clean_v) and "transparent" not in clean_v and clean_v not in ("none", "0", "0px"):
             cx.add(
                 "MD3E101", "custom",
@@ -1267,20 +1517,23 @@ def check_bento_decl(cx, prop, value, lineno, line, *, in_forced_colors: bool = 
         )
 
 
-def check_misc(cx, prop, value, lineno, line) -> None:
+def check_misc(cx, prop, value, lineno, line, selector: str = "") -> None:
     if prop == "text-transform" and "uppercase" in value:
         cx.add("MD3E012", "info",
                "Uppercase label text.",
                "M3 uses sentence case for buttons, labels and tabs. "
                "Uppercasing was an M2 convention.",
                cx.path, lineno, line)
-    if prop in ("outline", "outline-width") and strip_important(value) in ("none", "0", "0px"):
-        cx.add("MD3E005", "error",
-               "Focus outline removed.",
-               "Keyboard users lose positional feedback. Provide a :focus-visible ring "
-               "(3px solid var(--md-sys-color-secondary) with 2px offset) or "
-               "`outline: 2px solid transparent` inside a :focus-within container.",
-               cx.path, lineno, line)
+    if prop in ("outline", "outline-width", "outline-style") and strip_important(value).lower() in ("none", "0", "0px"):
+        branches = [b.strip() for b in split_top_level_commas(selector) if b.strip()] if selector else []
+        is_focus_reset = bool(branches) and all(FOCUS_NOT_VISIBLE_RE.search(b) for b in branches)
+        if not is_focus_reset:
+            cx.add("MD3E005", "error",
+                   "Focus outline removed.",
+                   "Keyboard users lose positional feedback. Provide a :focus-visible ring "
+                   "(3px solid var(--md-sys-color-secondary) with 2px offset) or "
+                   "`outline: 2px solid transparent` inside a :focus-within container.",
+                   cx.path, lineno, line)
     if (prop == "transition-property" and re.search(r"\ball\b", value)) or (
         prop == "transition" and re.search(r"(?:^|,)\s*all\b", value)
     ):
@@ -1621,8 +1874,8 @@ class Checker:
                 )
             elif not is_data_view_rule:
                 check_shadow(self, prop, value, lineno, raw)
-                check_bento_decl(self, prop, value, lineno, raw, in_forced_colors=rule.in_forced_colors)
-            check_misc(self, prop, value, lineno, raw)
+                check_bento_decl(self, prop, value, lineno, raw, in_forced_colors=rule.in_forced_colors, selector=rule.selector)
+            check_misc(self, prop, value, lineno, raw, selector=rule.selector)
 
             if prop in MOTION_PROPS and not rule.in_reduced_motion and strip_important(value).lower() not in ("none", "0s", "0ms", "inherit", "unset"):
                 if (
@@ -2036,9 +2289,9 @@ class Checker:
 
         has_motion = False
         has_keyframes = bool(re.search(r"@keyframes\b", cleaned_css))
-        has_reduced_transparency = has_reduced_transparency_doc or bool(
-            re.search(r"prefers-reduced-transparency\s*:\s*reduce\b", cleaned_css, re.I)
-        )
+        if check_file_rules and not self.token_file and _is_custom_property_only_css(rules):
+            self.token_file = True
+        has_reduced_transparency = has_reduced_transparency_doc or _has_reduced_transparency_fallback(rules)
         blur_hit: tuple[int, str] | None = None
         for rule in rules:
             if self._audit_rule_block(
@@ -2744,10 +2997,9 @@ class Checker:
             for blk, start_line in style_blocks
         ]
         combined_css = "\n".join(parsed.cleaned_css for _, _, parsed in parsed_style_blocks)
-        has_rt_doc = bool(re.search(r"prefers-reduced-transparency\s*:\s*reduce\b", combined_css, re.I))
-        all_rules: list[RuleBlock] = []
+        all_rules: list[RuleBlock] = [r for _, _, parsed_blk in parsed_style_blocks for r in parsed_blk.rules]
+        has_rt_doc = _has_reduced_transparency_fallback(all_rules)
         for blk, start_line, parsed_blk in parsed_style_blocks:
-            all_rules.extend(parsed_blk.rules)
             self.audit_css(
                 blk,
                 base_line=start_line,
@@ -2783,52 +3035,56 @@ class Checker:
                     self.path, 0, "",
                 )
 
-        # 2. Inline style="..." checks outside <script>/<style> (honouring data-view exemptions)
-        for i, line in enumerate(lines, start=1):
+        # 2. Inline style="..." checks outside <script>/<style> (honouring data-view exemptions & multi-line attributes)
+        for sm in STYLE_ATTR_RE.finditer(markup_clean):
+            i = markup_line_index.line_number(sm.start())
+            line = lines[i - 1] if 0 < i <= len(lines) else ""
             is_exempt_line = i in exempt_lines
+            tag_start = markup_clean.rfind("<", 0, sm.start())
+            tag_end = markup_clean.find(">", sm.end())
+            enclosing_tag = markup_clean[tag_start:tag_end + 1] if tag_start != -1 and tag_end != -1 else line
             is_floating_label_line = bool(
-                re.search(r"<label\b[^>]*(?:md3e-text-field__label|md3e-field__label|floating-label|outlined-label)", line, re.I)
+                re.search(r"<label\b[^>]*(?:md3e-text-field__label|md3e-field__label|floating-label|outlined-label)", enclosing_tag, re.I)
             )
-            for sm in STYLE_ATTR_RE.finditer(line):
-                style_val = sm.group(1) if sm.group(1) is not None else sm.group(2)
-                inline_decls = iter_inline_declarations(style_val)
-                check_role_pairing_and_contrast(
-                    self,
-                    [(p, v, i, line) for p, v in inline_decls],
-                    is_data_view=is_exempt_line,
-                )
-                for prop, val in inline_decls:
-                    if not is_exempt_line:
-                        check_hex(self, val, i, line)
-                        check_func_color(self, val, i, line)
-                        check_radius(self, prop, val, i, line)
-                        check_font_size(self, prop, val, i, line)
-                        check_shadow(self, prop, val, i, line)
-                        check_bento_decl(self, prop, val, i, line)
-                        if (
-                            is_floating_label_line
-                            and prop in ("background", "background-color")
-                            and strip_important(val).lower() not in ("transparent", "none", "inherit", "initial", "unset", "")
-                        ):
-                            self.add(
-                                "MD3E029",
-                                "warning",
-                                "Floating text-field `<label>` applies an inline opaque `background` patch.",
-                                "Use a `<fieldset><legend>` transparent cutout (or `mask-image`) instead of a solid label background.",
-                                self.path,
-                                i,
-                                line,
-                            )
-                    check_color_mix(self, val, i, line)
-                    check_motion(self, prop, val, i, line)
-                    check_misc(self, prop, val, i, line)
-                    if not self.token_file and prop in ("backdrop-filter", "-webkit-backdrop-filter") and "blur(" in val:
+            style_val = sm.group(1) if sm.group(1) is not None else sm.group(2)
+            inline_decls = iter_inline_declarations(style_val)
+            check_role_pairing_and_contrast(
+                self,
+                [(p, v, i, line) for p, v in inline_decls],
+                is_data_view=is_exempt_line,
+            )
+            for prop, val in inline_decls:
+                if not is_exempt_line:
+                    check_hex(self, val, i, line)
+                    check_func_color(self, val, i, line)
+                    check_radius(self, prop, val, i, line)
+                    check_font_size(self, prop, val, i, line)
+                    check_shadow(self, prop, val, i, line)
+                    check_bento_decl(self, prop, val, i, line)
+                    if (
+                        is_floating_label_line
+                        and prop in ("background", "background-color")
+                        and strip_important(val).lower() not in ("transparent", "none", "inherit", "initial", "unset", "")
+                    ):
                         self.add(
-                            "MD3E022", "error",
-                            "Inline `backdrop-filter: blur(...)` cannot honour `prefers-reduced-transparency: reduce`.",
-                            "Move frosted glass styles to `md3e-blur.css` or CSS with `@media (prefers-reduced-transparency: reduce)`.",
-                            self.path, i, line,
+                            "MD3E029",
+                            "warning",
+                            "Floating text-field `<label>` applies an inline opaque `background` patch.",
+                            "Use a `<fieldset><legend>` transparent cutout (or `mask-image`) instead of an opaque label background.",
+                            self.path,
+                            i,
+                            line,
                         )
+                check_color_mix(self, val, i, line)
+                check_motion(self, prop, val, i, line)
+                check_misc(self, prop, val, i, line)
+                if not self.token_file and prop in ("backdrop-filter", "-webkit-backdrop-filter") and "blur(" in val:
+                    self.add(
+                        "MD3E022", "error",
+                        "Inline `backdrop-filter: blur(...)` cannot honour `prefers-reduced-transparency: reduce`.",
+                        "Move frosted glass styles to `md3e-blur.css` or CSS with `@media (prefers-reduced-transparency: reduce)`.",
+                        self.path, i, line,
+                    )
 
         # 3. HTML component, icon, tag, accessibility & desktop-bento / personal-studio / complex-component checks
         self._audit_desktop_bento_document(text, combined_css, markup_only)
@@ -3271,36 +3527,40 @@ class Checker:
         lines = text.splitlines()
         selector = ""
         depth = 0
+        # Check inline style="..." across full cleaned markup (supports multi-line attributes in JSX/PHP templates)
+        for sm in STYLE_ATTR_RE.finditer(markup_clean):
+            i = markup_line_index.line_number(sm.start())
+            raw = lines[i - 1] if 0 < i <= len(lines) else ""
+            is_exempt_line = i in exempt_lines
+            style_val = sm.group(1) if sm.group(1) is not None else sm.group(2)
+            inline_decls = iter_inline_declarations(style_val)
+            check_role_pairing_and_contrast(
+                self,
+                [(p, v, i, raw) for p, v in inline_decls],
+                is_data_view=is_exempt_line,
+            )
+            for prop, val in inline_decls:
+                if not is_exempt_line:
+                    check_hex(self, val, i, raw)
+                    check_func_color(self, val, i, raw)
+                    check_radius(self, prop, val, i, raw)
+                    check_font_size(self, prop, val, i, raw)
+                    check_shadow(self, prop, val, i, raw)
+                    check_bento_decl(self, prop, val, i, raw)
+                check_color_mix(self, val, i, raw)
+                check_motion(self, prop, val, i, raw)
+                check_misc(self, prop, val, i, raw)
+                if not self.token_file and prop in ("backdrop-filter", "-webkit-backdrop-filter") and "blur(" in val:
+                    self.add(
+                        "MD3E022", "error",
+                        "Inline `backdrop-filter: blur(...)` cannot honour `prefers-reduced-transparency: reduce`.",
+                        "Move frosted glass styles to `md3e-blur.css` or CSS with `@media (prefers-reduced-transparency: reduce)`.",
+                        self.path, i, raw,
+                    )
+
         for i, raw in enumerate(lines, start=1):
             is_exempt_line = i in exempt_lines
             is_data_sel = bool(selector and any(DATA_VIEW_SELECTOR_RE.search(s) for s in selector.split(",")))
-            # Also check inline style="..." in JSX/PHP templates
-            for sm in STYLE_ATTR_RE.finditer(raw):
-                style_val = sm.group(1) if sm.group(1) is not None else sm.group(2)
-                inline_decls = iter_inline_declarations(style_val)
-                check_role_pairing_and_contrast(
-                    self,
-                    [(p, v, i, raw) for p, v in inline_decls],
-                    is_data_view=is_exempt_line,
-                )
-                for prop, val in inline_decls:
-                    if not is_exempt_line:
-                        check_hex(self, val, i, raw)
-                        check_func_color(self, val, i, raw)
-                        check_radius(self, prop, val, i, raw)
-                        check_font_size(self, prop, val, i, raw)
-                        check_shadow(self, prop, val, i, raw)
-                        check_bento_decl(self, prop, val, i, raw)
-                    check_color_mix(self, val, i, raw)
-                    check_motion(self, prop, val, i, raw)
-                    check_misc(self, prop, val, i, raw)
-                    if not self.token_file and prop in ("backdrop-filter", "-webkit-backdrop-filter") and "blur(" in val:
-                        self.add(
-                            "MD3E022", "error",
-                            "Inline `backdrop-filter: blur(...)` cannot honour `prefers-reduced-transparency: reduce`.",
-                            "Move frosted glass styles to `md3e-blur.css` or CSS with `@media (prefers-reduced-transparency: reduce)`.",
-                            self.path, i, raw,
-                        )
 
             if "{" in raw and not raw.strip().startswith("<"):
                 candidate = raw.split("{", 1)[0].strip()

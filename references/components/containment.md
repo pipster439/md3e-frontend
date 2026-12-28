@@ -182,33 +182,34 @@ Full-screen dialog — "Full-screen dialog padding and size measurements":
   Open Confirm Dialog
 </button>
 
+<!-- Shipped in assets/components/dialog.css -->
 <dialog class="md3e-dialog" id="confirm-dialog" aria-labelledby="confirm-dialog-title" closedby="any">
-  <div class="md3e-dialog__surface">
-    <span class="material-symbols-outlined md3e-dialog__icon" aria-hidden="true">restart_alt</span>
-    <h2 class="md3e-dialog__title" id="confirm-dialog-title">Reset workspace tokens?</h2>
-    <p class="md3e-dialog__body">
-      Custom seed overrides will revert to the baseline expressive tonal palette.
-    </p>
-    <div class="md3e-dialog__actions">
-      <button type="button" class="md3e-dialog__btn" value="cancel" id="confirm-dialog-cancel">Cancel</button>
-      <button type="button" class="md3e-dialog__btn md3e-dialog__btn--primary" value="confirm" id="confirm-dialog-ok">Reset</button>
-    </div>
+  <h2 class="md3e-dialog__title" id="confirm-dialog-title">Reset workspace tokens?</h2>
+  <p class="md3e-dialog__body">
+    Custom seed overrides will revert to the baseline expressive tonal palette.
+  </p>
+  <div class="md3e-dialog__actions">
+    <button type="button" class="md3e-btn md3e-btn--text md3e-btn--s" value="cancel" id="confirm-dialog-cancel">Cancel</button>
+    <button type="button" class="md3e-btn md3e-btn--filled md3e-btn--s" value="confirm" id="confirm-dialog-ok">Reset</button>
   </div>
 </dialog>
 ```
 
 ```css
+/* Shipped in assets/components/dialog.css */
 dialog.md3e-dialog {
   --dialog-progress: 0;
   margin: auto;
-  padding: 0;
+  padding: var(--md-sys-spacing-6); /* 24dp */
   border: none;
   inline-size: min(560px, calc(100vw - 48px));
   min-inline-size: min(280px, calc(100vw - 48px));
+  max-block-size: calc(100dvh - 48px);
   border-radius: var(--md-sys-shape-corner-extra-large); /* 28dp */
   background: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface);
-  overflow: visible;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   opacity: var(--dialog-progress);
   transform: translateY(calc((1 - var(--dialog-progress)) * 16px))
              scale(calc(0.92 + var(--dialog-progress) * 0.08));
@@ -224,28 +225,12 @@ dialog.md3e-dialog::backdrop {
   overscroll-behavior: contain;
 }
 
-.md3e-dialog__surface {
-  display: flex;
-  flex-direction: column;
-  padding: var(--md-sys-spacing-6); /* 24dp */
-  max-block-size: calc(100dvh - 48px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.md3e-dialog__icon {
-  align-self: center;
-  color: var(--md-sys-color-secondary);
-  margin-block-end: var(--md-sys-spacing-4);
-}
-
 .md3e-dialog__title {
   margin: 0 0 var(--md-sys-spacing-4);
   font-family: var(--md-sys-typescale-brand-font);
   font-size: var(--md-sys-typescale-headline-small-size);
   line-height: var(--md-sys-typescale-headline-small-line-height);
   font-weight: var(--md-sys-typescale-headline-small-weight);
-  text-align: center;
 }
 
 .md3e-dialog__body {
@@ -259,37 +244,6 @@ dialog.md3e-dialog::backdrop {
   display: flex;
   justify-content: flex-end;
   gap: var(--md-sys-spacing-2); /* 8dp */
-}
-
-.md3e-dialog__btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  block-size: 40px;
-  padding-inline: var(--md-sys-spacing-4);
-  border: none;
-  border-radius: var(--md-sys-shape-corner-large-increased);
-  background: transparent;
-  color: var(--md-sys-color-primary);
-  font-family: var(--md-sys-typescale-plain-font);
-  font-size: var(--md-sys-typescale-label-large-size);
-  font-weight: var(--md-sys-typescale-label-large-weight);
-  cursor: pointer;
-}
-
-.md3e-dialog__btn::before {
-  content: "";
-  position: absolute;
-  inset-block: -4px;
-  inset-inline: 0;
-  min-inline-size: var(--md-sys-touch-target-min);
-  min-block-size: var(--md-sys-touch-target-min);
-}
-
-.md3e-dialog__btn:focus-visible {
-  outline: var(--md-sys-focus-ring-width) solid var(--md-sys-color-secondary);
-  outline-offset: var(--md-sys-focus-ring-gap);
 }
 
 @media (forced-colors: active) {
@@ -952,11 +906,11 @@ Menu (baseline) — "Baseline menu padding and size measurements":
 - **Separate `transition-behavior: allow-discrete;` + `@starting-style`**: Always place `transition-behavior: allow-discrete;` as a separate declaration **after** `transition:` (including `display` and `overlay` alongside `opacity` and `transform`) inside `@media (prefers-reduced-motion: no-preference)` so top-layer popovers animate smoothly on both entry and exit.
 
 ```html
-<!-- Trigger + Popover Menu safely inside an overflow: hidden parent card -->
-<div class="md3e-menu-host">
+<!-- Trigger + Popover Menu safely inside an overflow: hidden parent card (shipped in assets/components/menu.css) -->
+<div class="menu-host">
   <button
     type="button"
-    class="md3e-btn md3e-btn--outlined md3e-btn--s md3e-menu-anchor"
+    class="md3e-btn md3e-btn--outlined md3e-btn--s menu-anchor"
     id="view-menu-trigger"
     popovertarget="view-menu"
     aria-haspopup="menu"
@@ -967,47 +921,52 @@ Menu (baseline) — "Baseline menu padding and size measurements":
     <span class="material-symbols-outlined" aria-hidden="true">arrow_drop_down</span>
   </button>
 
-  <div class="md3e-menu" id="view-menu" popover="auto" role="menu" aria-labelledby="view-menu-trigger" focusgroup="menu nomemory">
-    <button type="button" class="md3e-menu__item" role="menuitem">
-      <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
-      <span>Duplicate view</span>
-    </button>
-    <button type="button" class="md3e-menu__item" role="menuitemcheckbox" aria-checked="true">
-      <span class="material-symbols-outlined md3e-menu__check" aria-hidden="true">check</span>
-      <span>Show grid metrics</span>
-    </button>
-    <hr class="md3e-menu__divider">
-    <button
-      type="button"
-      class="md3e-menu__item"
-      id="export-submenu-trigger"
-      role="menuitem"
-      popovertarget="export-submenu"
-      aria-haspopup="menu"
-      aria-expanded="false"
-      aria-controls="export-submenu"
-    >
-      <span class="material-symbols-outlined" aria-hidden="true">ios_share</span>
-      <span>Export as…</span>
-      <span class="material-symbols-outlined md3e-menu__trailing" aria-hidden="true">chevron_right</span>
-    </button>
+  <div class="md3e-menu" id="view-menu" popover="auto" aria-labelledby="view-menu-trigger">
+    <div class="md3e-menu__list" role="menu" focusgroup="menu nomemory">
+      <button type="button" class="md3e-menu__item" role="menuitem">
+        <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
+        <span>Duplicate view</span>
+      </button>
+      <button type="button" class="md3e-menu__item" role="menuitemcheckbox" aria-checked="true">
+        <span class="material-symbols-outlined md3e-menu__check" aria-hidden="true">check</span>
+        <span>Show grid metrics</span>
+      </button>
+      <hr class="md3e-menu__divider">
+      <button
+        type="button"
+        class="md3e-menu__item"
+        id="export-submenu-trigger"
+        role="menuitem"
+        popovertarget="export-submenu"
+        aria-haspopup="menu"
+        aria-expanded="false"
+        aria-controls="export-submenu"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">ios_share</span>
+        <span>Export as…</span>
+        <span class="material-symbols-outlined md3e-menu__trailing" aria-hidden="true">chevron_right</span>
+      </button>
+    </div>
   </div>
 
-  <div class="md3e-menu" id="export-submenu" popover="auto" role="menu" aria-labelledby="export-submenu-trigger">
-    <button type="button" class="md3e-menu__item" role="menuitem"><span>CSS Tokens</span></button>
-    <button type="button" class="md3e-menu__item" role="menuitem"><span>JSON Telemetry</span></button>
+  <div class="md3e-menu" id="export-submenu" popover="auto" aria-labelledby="export-submenu-trigger">
+    <div class="md3e-menu__list" role="menu" focusgroup="menu nomemory">
+      <button type="button" class="md3e-menu__item" role="menuitem"><span>CSS Tokens</span></button>
+      <button type="button" class="md3e-menu__item" role="menuitem"><span>JSON Telemetry</span></button>
+    </div>
   </div>
 </div>
 ```
 
 ```css
-.md3e-menu-anchor {
-  anchor-name: --md3e-menu-trigger;
+/* Shipped in assets/components/menu.css */
+.menu-anchor {
+  anchor-name: --menu-anchor;
 }
 
 .md3e-menu {
-  --md3e-menu-top: 64px;
-  --md3e-menu-left: 16px;
+  --menu-top: 64px;
+  --menu-left: 16px;
   margin: 0;
   padding: 2px 0; /* 2dp vertical menu padding */
   min-inline-size: 168px;
@@ -1020,15 +979,20 @@ Menu (baseline) — "Baseline menu padding and size measurements":
   box-shadow: var(--md-sys-elevation-level2);
   display: none;
   flex-direction: column;
-  gap: 2px; /* 2dp between items */
   opacity: 0;
   transform: translateY(-6px) scale(0.96);
   transform-origin: top left;
 }
 
+.md3e-menu__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px; /* 2dp between items */
+}
+
 @supports (position-area: block-end) {
   .md3e-menu[popover] {
-    position-anchor: --md3e-menu-trigger;
+    position-anchor: --menu-anchor;
     inset: auto;
     margin: 0;
     position-area: block-end span-inline-end;
@@ -1039,8 +1003,8 @@ Menu (baseline) — "Baseline menu padding and size measurements":
 @supports not (position-area: block-end) {
   .md3e-menu[popover] {
     position: fixed;
-    inset-block-start: var(--md3e-menu-top, 64px);
-    inset-inline-start: var(--md3e-menu-left, 16px);
+    inset-block-start: var(--menu-top, 64px);
+    inset-inline-start: var(--menu-left, 16px);
   }
 }
 

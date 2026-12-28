@@ -97,6 +97,14 @@
   font-weight: var(--md-sys-typescale-title-medium-emphasized-weight);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .side-sheet,
+  .side-sheet-scrim {
+    transition: none;
+    animation: none;
+  }
+}
+
 @media (forced-colors: active) {
   .side-sheet {
     border: 1px solid CanvasText;

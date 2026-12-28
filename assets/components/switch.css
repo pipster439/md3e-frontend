@@ -55,7 +55,14 @@
   transition: transform var(--md-sys-motion-fast-spatial),
               width var(--md-sys-motion-fast-spatial),
               height var(--md-sys-motion-fast-spatial),
-              background-color var(--md-sys-motion-fast-effects);
+              background-color var(--md-sys-motion-fast-effects),
+              box-shadow var(--md-sys-motion-fast-effects);
+}
+.md3e-switch:hover:not(:disabled):not([aria-disabled="true"])::after {
+  box-shadow: 0 0 0 12px color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-hover-state-layer-opacity) * 100%), transparent);
+}
+.md3e-switch:focus-visible:not(:disabled):not([aria-disabled="true"])::after {
+  box-shadow: 0 0 0 12px color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-focus-state-layer-opacity) * 100%), transparent);
 }
 .md3e-switch:checked {
   background: var(--md-sys-color-primary);
@@ -67,19 +74,39 @@
   background: var(--md-sys-color-on-primary);
   transform: translateX(22px);
 }
-.md3e-switch:active:not(:disabled)::after {
+.md3e-switch:checked:hover:not(:disabled):not([aria-disabled="true"])::after {
+  box-shadow: 0 0 0 8px color-mix(in oklab, var(--md-sys-color-primary) calc(var(--md-sys-state-hover-state-layer-opacity) * 100%), transparent);
+}
+.md3e-switch:checked:focus-visible:not(:disabled):not([aria-disabled="true"])::after {
+  box-shadow: 0 0 0 8px color-mix(in oklab, var(--md-sys-color-primary) calc(var(--md-sys-state-focus-state-layer-opacity) * 100%), transparent);
+}
+.md3e-switch:active:not(:disabled):not([aria-disabled="true"])::after {
   width: 28px;
   height: 28px;
   transform: translateX(0);
+  box-shadow: 0 0 0 6px color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-pressed-state-layer-opacity) * 100%), transparent);
 }
-.md3e-switch:checked:active:not(:disabled)::after {
+.md3e-switch:checked:active:not(:disabled):not([aria-disabled="true"])::after {
   width: 28px;
   height: 28px;
   transform: translateX(20px);
+  box-shadow: 0 0 0 6px color-mix(in oklab, var(--md-sys-color-primary) calc(var(--md-sys-state-pressed-state-layer-opacity) * 100%), transparent);
 }
 .md3e-switch:focus-visible {
   outline: var(--md-sys-focus-ring-width) solid var(--md-sys-color-secondary);
   outline-offset: var(--md-sys-focus-ring-gap);
+}
+.md3e-switch:disabled,
+.md3e-switch[aria-disabled="true"] {
+  background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-container-opacity) * 100%), transparent);
+  border-color: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-container-opacity) * 100%), transparent);
+  cursor: default;
+  pointer-events: none;
+}
+.md3e-switch:disabled::after,
+.md3e-switch[aria-disabled="true"]::after {
+  background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-content-opacity) * 100%), transparent);
+  box-shadow: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

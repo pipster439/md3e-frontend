@@ -1,20 +1,22 @@
 # Tailwind CSS — Integration with MD3E Tokens
 
-This guide explains how to configure and use **Tailwind CSS (v3 and v4)** with Material 3 Expressive (MD3E) design tokens. Ready-to-use files live in `assets/tailwind/md3e-theme.css` (v4) and `assets/tailwind/tailwind.config.js` (v3).
+This guide explains how to configure and use **Tailwind CSS (v3 and v4)** with Material 3 Expressive (MD3E) design tokens. Ready-to-use files live in `assets/tailwind/md3e-theme.css` (v4) and `assets/tailwind/tailwind.config.js` (v3), both generated deterministically from `assets/tokens/md3e-tokens.css`, `assets/tokens/md3e-motion.css`, and `assets/tokens/md3e-shapes.css` via `python3 scripts/tailwind_to_css.py` (covering all 321 `--md-sys-*` tokens).
 
-By binding Tailwind utilities to MD3E CSS Custom Properties (`--md-sys-*`), your application gains full dynamic theming, dark mode, high contrast, 30 typography scales, 10-step corners, 6 elevation levels, 5 adaptive breakpoints, desktop density/layout tokens, and motion spring + `-bezier` support (e.g. `bg-md-primary`, `text-md-title-medium`, `rounded-md-lg`, `shadow-md-level2`, `md-large:grid-cols-2`).
+By binding Tailwind utilities to MD3E CSS Custom Properties (`--md-sys-*`) via `@theme inline`, your application gains full dynamic theming, dark mode, high contrast, state/disabled opacities, focus-ring tokens, 30 typography scales + per-role fonts, 10-step + 4 asymmetric corners, 35 shape masks, 6 elevation levels, 5 adaptive breakpoints, desktop density/layout/icon tokens, and motion spring + `-bezier` + legacy curve support (e.g. `bg-md-primary`, `text-md-title-medium`, `rounded-md-lg`, `shadow-md-level2`, `md-large:grid-cols-2`).
 
 ---
 
-## 1. Tailwind CSS v4 Configuration (`@theme`)
+## 1. Tailwind CSS v4 Configuration (`@theme inline`)
 
-In Tailwind CSS v4, import `md3e-tokens.css` and `md3e-motion.css` first, then either `@import "./tailwind/md3e-theme.css";` directly or paste the `@theme` block below (synced 1:1 with `assets/tailwind/md3e-theme.css`):
+In Tailwind CSS v4, import `md3e-tokens.css` and `md3e-motion.css` (plus optional `md3e-shapes.css` for `mask-md-*`) first, then `@import "./tailwind/md3e-theme.css";`. Using `@theme inline` ensures runtime `var(--md-sys-*)` tokens update live when `data-theme`, `data-contrast`, `data-density`, or `data-motion-scheme` change on `<html>` or nested subtrees, while `@media` breakpoints live in a separate static `@theme` block:
 
 ```css
 @import "./tokens/md3e-tokens.css";
 @import "./tokens/md3e-motion.css";
+/* Optional: required only if using mask-md-* shape utilities */
+@import "./tokens/md3e-shapes.css";
 
-@theme {
+@theme inline {
   /* --- Colour roles (47 MD3E system tokens) -------------------------------- */
   --color-md-primary: var(--md-sys-color-primary);
   --color-md-on-primary: var(--md-sys-color-on-primary);
@@ -271,7 +273,10 @@ In Tailwind CSS v4, import `md3e-tokens.css` and `md3e-motion.css` first, then e
   --ease-md-fast-effects-bezier: var(--md-sys-motion-fast-effects-bezier-easing);
   --ease-md-default-effects-bezier: var(--md-sys-motion-default-effects-bezier-easing);
   --ease-md-slow-effects-bezier: var(--md-sys-motion-slow-effects-bezier-easing);
+}
 
+/* Static @theme block required for @media breakpoint queries in Tailwind v4 */
+@theme {
   /* --- 5 Adaptive window size breakpoints (static lengths for @media) ------ */
   --breakpoint-md-compact: 0px;
   --breakpoint-md-medium: 600px;

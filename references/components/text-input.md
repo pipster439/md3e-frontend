@@ -181,28 +181,29 @@ Delta between the two variants: the filled field specifies "Default container he
 - **Filled variant**: `surface-container-highest` fill, top-only corners (`var(--md-sys-shape-corner-extra-small-top)` = `4px 4px 0 0`), and a `1px -> 2px` bottom active indicator (`on-surface-variant` -> `primary` on focus -> `error` when invalid).
 - **Outlined variant (Transparent-Safe `<fieldset><legend>` Cutout)**:
   - **NEVER fake a floating label cutout with a solid `background` patch on `<label>`** (`MD3E029` pitfall). Solid `<label>` patches break and bleed an ugly opaque rectangle whenever the field sits over `.md3e-blur-*` frosted glass, tonal gradients, or nested `surface-container-*` cards.
-  - Instead, place a decorative `<fieldset class="md3e-field__outline" aria-hidden="true"><legend class="md3e-field__notch"><span>...</span></legend></fieldset>` inside `.md3e-field--outlined` behind the `<input>`, paired with the real accessible `<label for="...">`. When empty and unfocused, `<legend>` stays collapsed (`max-width: 0.01px; padding: 0;`); when `:focus-within` or populated (`:has(input:not(:placeholder-shown))`), `<legend>` expands to wrap its hidden `<span>` with `4px` horizontal padding (`padding-inline: 4px`), cutting a **100% transparent gap** cleanly through the `1px -> 2px` outline over any glass or gradient backdrop!
+  - Instead, place a decorative `<fieldset class="md3e-field__outline" aria-hidden="true"><legend class="md3e-field__notch"><span>...</span></legend></fieldset>` inside `.md3e-field` behind the `<input>`, paired with the real accessible `<label for="...">`. When empty and unfocused, `<legend>` stays collapsed (`max-width: 0.01px; padding: 0;`); when `:focus-within` or populated (`:has(input:not(:placeholder-shown))`), `<legend>` expands to wrap its hidden `<span>` with `4px` horizontal padding (`padding-inline: 4px`), cutting a **100% transparent gap** cleanly through the `1px -> 2px` outline over any glass or gradient backdrop!
 
 #### 2. Prefix / Suffix Slots, Clear Button & Dynamic Error Linkage
 
-- **Prefix / Suffix slots**: Use `.md3e-field__affix` (`on-surface-variant`) inline beside `<input>` inside the flex row so screen readers still read the clean input value without mangling it.
+- **Prefix / Suffix slots**: Use `.md3e-field__prefix` (`on-surface-variant`) inline beside `<input>` inside the flex row so screen readers still read the clean input value without mangling it.
 - **Clear button micro-interaction**: Reveal `<button type="button" class="md3e-field__clear" aria-label="Clear input">` with a spatial spring (`scale` + `opacity` via `--md-sys-motion-fast-spatial`) when populated; clicking clears `<input>`, dispatches `input`/`change`, and restores focus to `<input>`. Keep a `48×48px` `::before` hit area around the visual icon box.
 - **Tabular character counter**: Render `<span class="md3e-field__counter" aria-live="polite">19 / 60</span>` with `font-variant-numeric: tabular-nums;` so digits never jitter horizontally while typing.
 - **Helper / Error linkage (`:has(:user-invalid)` + `aria-invalid` + dynamic `aria-describedby`)**:
   - Combine `:has(:user-invalid)` and `[aria-invalid="true"]` so fields turn `--md-sys-color-error` only after user interaction or explicit submission/validation — never flashing red on initial page load.
-  - Keep `#field-hint` referenced by `aria-describedby` in the valid state; when invalid (`aria-invalid="true"`), dynamically switch/update `aria-describedby` to link `#field-error` (`role="alert"` or `aria-live="polite"`) **only while invalid** so assistive tech never announces hidden error text.
+  - Keep `#field-helper` referenced by `aria-describedby` in the valid state; when invalid (`aria-invalid="true"`), dynamically switch/update `aria-describedby` to link `#field-error` (`role="alert"` or `aria-live="polite"`) **only while invalid** so assistive tech never announces hidden error text.
 
 ```html
-<!-- Transparent-safe Outlined Text Field (safe over frosted blur, gradients, and nested surfaces) -->
-<div class="md3e-field md3e-field--outlined" data-field-invalid="false">
-  <div class="md3e-field__control">
+<!-- Transparent-safe Outlined Text Field (shipped in assets/components/text-field.css) -->
+<div class="md3e-field" data-populated="true" data-invalid="false">
+  <div class="md3e-field__box">
     <fieldset class="md3e-field__outline" aria-hidden="true">
       <legend class="md3e-field__notch"><span>Workspace URI</span></legend>
     </fieldset>
 
     <span class="material-symbols-outlined md3e-field__leading" aria-hidden="true">language</span>
-    <span class="md3e-field__affix" id="uri-prefix">https://</span>
+    <span class="md3e-field__prefix" id="uri-prefix">https://</span>
 
+    <label class="md3e-field__label" for="uri-input">Workspace URI</label>
     <input
       id="uri-input"
       class="md3e-field__input"
@@ -210,19 +211,17 @@ Delta between the two variants: the filled field specifies "Default container he
       placeholder=" "
       maxlength="60"
       aria-invalid="false"
-      aria-describedby="uri-hint"
+      aria-describedby="uri-helper"
       value="studio.md3e.dev"
     >
-    <label class="md3e-field__label" for="uri-input">Workspace URI</label>
 
-    <span class="md3e-field__affix" id="uri-suffix">.app</span>
     <button type="button" class="md3e-field__clear" id="uri-clear" aria-label="Clear workspace URI">
       <span class="material-symbols-outlined" aria-hidden="true">cancel</span>
     </button>
   </div>
 
   <div class="md3e-field__supporting">
-    <span class="md3e-field__hint" id="uri-hint">Public HTTPS endpoint for synced tokens</span>
+    <span class="md3e-field__helper" id="uri-helper">Public HTTPS endpoint for synced tokens</span>
     <span class="md3e-field__error" id="uri-error" role="alert" hidden>Enter a valid workspace host</span>
     <span class="md3e-field__counter">15 / 60</span>
   </div>
@@ -230,16 +229,17 @@ Delta between the two variants: the filled field specifies "Default container he
 ```
 
 ```css
+/* Shipped in assets/components/text-field.css */
 .md3e-field {
-  --md3e-field-accent: var(--md-sys-color-on-surface-variant);
-  --md3e-field-stroke: var(--md-sys-color-outline);
+  --field-accent: var(--md-sys-color-on-surface-variant);
+  --field-stroke: var(--md-sys-color-outline);
   display: flex;
   flex-direction: column;
   gap: var(--md-sys-spacing-1); /* 4dp supporting text top gap */
   inline-size: 100%;
 }
 
-.md3e-field__control {
+.md3e-field__box {
   position: relative;
   display: flex;
   align-items: center;
@@ -251,8 +251,8 @@ Delta between the two variants: the filled field specifies "Default container he
   color: var(--md-sys-color-on-surface);
 }
 
-.md3e-field--outlined .md3e-field__control:has(.md3e-field__leading),
-.md3e-field--outlined .md3e-field__control:has(.md3e-field__clear) {
+.md3e-field .md3e-field__box:has(.md3e-field__leading),
+.md3e-field .md3e-field__box:has(.md3e-field__clear) {
   padding-inline: var(--md-sys-spacing-3); /* 12dp with icons */
 }
 
@@ -262,7 +262,7 @@ Delta between the two variants: the filled field specifies "Default container he
   inset: 0;
   margin: 0;
   padding-inline: var(--md-sys-spacing-3);
-  border: 1px solid var(--md3e-field-stroke);
+  border: 1px solid var(--field-stroke);
   border-radius: inherit;
   pointer-events: none;
   transition: border-color var(--md-sys-motion-fast-effects);
@@ -284,23 +284,23 @@ Delta between the two variants: the filled field specifies "Default container he
               padding-inline var(--md-sys-motion-fast-spatial);
 }
 
-.md3e-field--outlined:focus-within .md3e-field__outline,
-.md3e-field--outlined:has(.md3e-field__input:not(:placeholder-shown)) .md3e-field__outline {
+.md3e-field:focus-within .md3e-field__outline,
+.md3e-field:has(.md3e-field__input:not(:placeholder-shown)) .md3e-field__outline {
   padding-inline: var(--md-sys-spacing-3);
 }
 
-.md3e-field--outlined:focus-within .md3e-field__notch,
-.md3e-field--outlined:has(.md3e-field__input:not(:placeholder-shown)) .md3e-field__notch {
+.md3e-field:focus-within .md3e-field__notch,
+.md3e-field:has(.md3e-field__input:not(:placeholder-shown)) .md3e-field__notch {
   max-inline-size: 100%;
   padding-inline: var(--md-sys-spacing-1); /* 4dp populated label horizontal padding */
 }
 
-.md3e-field--outlined:focus-within {
-  --md3e-field-stroke: var(--md-sys-color-primary);
-  --md3e-field-accent: var(--md-sys-color-primary);
+.md3e-field:focus-within {
+  --field-stroke: var(--md-sys-color-primary);
+  --field-accent: var(--md-sys-color-primary);
 }
 
-.md3e-field--outlined:focus-within .md3e-field__outline {
+.md3e-field:focus-within .md3e-field__outline {
   border-width: 2px;
 }
 
@@ -325,7 +325,7 @@ Delta between the two variants: the filled field specifies "Default container he
   inset-block-start: 50%;
   transform: translateY(-50%);
   transform-origin: start center;
-  color: var(--md3e-field-accent); /* Transparent natively; <fieldset><legend> cuts the border gap */
+  color: var(--field-accent); /* Transparent natively; <fieldset><legend> cuts the border gap */
   font-size: var(--md-sys-typescale-body-large-size);
   line-height: var(--md-sys-typescale-body-large-line-height);
   pointer-events: none;
@@ -333,18 +333,18 @@ Delta between the two variants: the filled field specifies "Default container he
               color var(--md-sys-motion-fast-effects);
 }
 
-.md3e-field__control:has(.md3e-field__leading) .md3e-field__label {
+.md3e-field__box:has(.md3e-field__leading) .md3e-field__label {
   inset-inline-start: 52px; /* 12dp pad + 24dp icon + 16dp gap */
 }
 
-.md3e-field--outlined:focus-within .md3e-field__label,
-.md3e-field--outlined:has(.md3e-field__input:not(:placeholder-shown)) .md3e-field__label {
+.md3e-field:focus-within .md3e-field__label,
+.md3e-field:has(.md3e-field__input:not(:placeholder-shown)) .md3e-field__label {
   inset-inline-start: var(--md-sys-spacing-4);
   transform: translateY(calc(-50% - 28px)) scale(0.75);
 }
 
 .md3e-field__leading,
-.md3e-field__affix {
+.md3e-field__prefix {
   color: var(--md-sys-color-on-surface-variant);
   flex-shrink: 0;
 }
@@ -390,8 +390,8 @@ Delta between the two variants: the filled field specifies "Default container he
 /* Error validation via native :user-invalid or explicit [aria-invalid="true"] */
 .md3e-field:has(.md3e-field__input:user-invalid),
 .md3e-field:has(.md3e-field__input[aria-invalid="true"]) {
-  --md3e-field-stroke: var(--md-sys-color-error);
-  --md3e-field-accent: var(--md-sys-color-error);
+  --field-stroke: var(--md-sys-color-error);
+  --field-accent: var(--md-sys-color-error);
 }
 
 .md3e-field:has(.md3e-field__input:user-invalid) .md3e-field__input,
@@ -407,6 +407,10 @@ Delta between the two variants: the filled field specifies "Default container he
   padding-inline: var(--md-sys-spacing-4);
   font-size: var(--md-sys-typescale-body-small-size);
   line-height: var(--md-sys-typescale-body-small-line-height);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.md3e-field__helper {
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -433,7 +437,7 @@ Delta between the two variants: the filled field specifies "Default container he
   .md3e-field__outline {
     border-color: CanvasText;
   }
-  .md3e-field--outlined:focus-within .md3e-field__outline {
+  .md3e-field:focus-within .md3e-field__outline {
     border-color: Highlight;
   }
 }
@@ -739,14 +743,14 @@ Style calendar day cells and buttons cleanly using semantic `data-*` attributes 
 | `[data-today="true"]` | `40×40px` circle outline `1px solid var(--md-sys-color-primary)`, label `--md-sys-color-primary` |
 | `[data-selected="true"]` | Single selection: `40×40px` solid `--md-sys-color-primary` circle, `--md-sys-color-on-primary` label |
 | `[data-range-start="true"]` | Circular `--md-sys-color-primary` start cap (`z-index: 1`) + trailing half `secondary-container` connector when `[data-has-range-end="true"]:not(:last-child)` (`:last-child::before` stays `transparent`) |
-| `[data-in-range="true"]` | Applied strictly to interior days (`start < date < end`): continuous `var(--md-sys-color-secondary-container)` connector strip behind day number, rounded at `--md3e-dp-edge-inset` on row boundaries (`:first-child` / `:last-child`), `--md-sys-color-on-secondary-container` label |
+| `[data-in-range="true"]` | Applied strictly to interior days (`start < date < end`): continuous `var(--md-sys-color-secondary-container)` connector strip behind day number, rounded at `--dp-edge-inset` on row boundaries (`:first-child` / `:last-child`), `--md-sys-color-on-secondary-container` label |
 | `[data-range-end="true"]` | Circular `--md-sys-color-primary` end cap (`z-index: 1`) + leading half `secondary-container` connector when `[data-has-range-start="true"]:not(:first-child)` (`:first-child::before` stays `transparent`) |
 | `[data-outside-month="true"]` | Muted `--md-sys-color-on-surface-variant` at reduced emphasis (`opacity: 0.56`) |
 | `[data-disabled="true"]` | `--md-sys-state-disabled-content-opacity` (`0.38`), `pointer-events: none` |
 
 #### 3. `role="grid"` Keyboard Navigation Model
 
-- Expose a 7-column calendar table/grid (`role="grid"`, `aria-labelledby` pointing to the `aria-live="polite"` month/year heading), header row (`role="columnheader"` Mon–Sun), and `role="gridcell"` cells containing focusable day `<button type="button">` elements managed with **roving `tabindex`** (`tabindex="0"` on the active day, `tabindex="-1"` on siblings):
+- Expose a 7-column calendar table/grid (`role="grid"`, `aria-labelledby` pointing to the `aria-live="polite"` month/year heading), header row (`role="columnheader"` Mon–Sun), and `role="gridcell"` day `<button type="button" class="md3e-dp__day">` elements managed with **roving `tabindex`** (`tabindex="0"` on the active day, `tabindex="-1"` on siblings):
   - `ArrowLeft` / `ArrowRight`: move focus `-1` / `+1` day (crossing weeks/months smoothly).
   - `ArrowUp` / `ArrowDown`: move focus `-7` / `+7` days.
   - `Home` / `End`: jump to start / end of the current week row.
@@ -754,15 +758,14 @@ Style calendar day cells and buttons cleanly using semantic `data-*` attributes 
   - `Enter` / `Space`: commit single date or advance range selection (`start` -> `end`).
 
 ```html
-<!-- Docked / Modal M3E Calendar Grid (Single & Continuous Range) -->
-<section class="md3e-dp" aria-label="Schedule window">
+<!-- Docked / Modal M3E Calendar Grid (shipped in assets/components/datepicker.css) -->
+<section class="md3e-datepicker" aria-label="Schedule window">
   <header class="md3e-dp__header">
-    <div class="md3e-dp__headline">
-      <span class="md3e-dp__eyebrow">Select dates</span>
-      <strong class="md3e-dp__summary" id="dp-summary">Nov 12 – Nov 16</strong>
-    </div>
-    <div class="md3e-dp__nav">
-      <h3 class="md3e-dp__month" id="dp-month-label" aria-live="polite">November 2026</h3>
+    <strong class="md3e-dp__summary" id="dp-summary" aria-live="polite">Nov 12 – Nov 16</strong>
+  </header>
+  <div class="md3e-dp__month-row">
+    <h3 class="md3e-dp__month-label" id="dp-month-label" aria-live="polite">November 2026</h3>
+    <div class="md3e-dp__nav-actions">
       <button type="button" class="md3e-dp__nav-btn" aria-label="Previous month">
         <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
       </button>
@@ -770,10 +773,10 @@ Style calendar day cells and buttons cleanly using semantic `data-*` attributes 
         <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
       </button>
     </div>
-  </header>
+  </div>
 
   <div class="md3e-dp__grid" role="grid" aria-labelledby="dp-month-label">
-    <div class="md3e-dp__row" role="row">
+    <div class="md3e-dp__weekdays" role="row">
       <span class="md3e-dp__weekday" role="columnheader" aria-label="Monday">M</span>
       <span class="md3e-dp__weekday" role="columnheader" aria-label="Tuesday">T</span>
       <span class="md3e-dp__weekday" role="columnheader" aria-label="Wednesday">W</span>
@@ -783,36 +786,23 @@ Style calendar day cells and buttons cleanly using semantic `data-*` attributes 
       <span class="md3e-dp__weekday" role="columnheader" aria-label="Sunday">S</span>
     </div>
     <div class="md3e-dp__row" role="row">
-      <div class="md3e-dp__cell" role="gridcell" data-range-start="true" data-has-range-end="true">
-        <button type="button" class="md3e-dp__day" tabindex="0" aria-label="November 12, 2026" aria-selected="true">12</button>
-      </div>
-      <div class="md3e-dp__cell" role="gridcell" data-in-range="true">
-        <button type="button" class="md3e-dp__day" tabindex="-1" aria-label="November 13, 2026" aria-selected="true">13</button>
-      </div>
-      <div class="md3e-dp__cell" role="gridcell" data-in-range="true" data-today="true">
-        <button type="button" class="md3e-dp__day" tabindex="-1" aria-label="November 14, 2026 (Today)" aria-selected="true">14</button>
-      </div>
-      <div class="md3e-dp__cell" role="gridcell" data-in-range="true">
-        <button type="button" class="md3e-dp__day" tabindex="-1" aria-label="November 15, 2026" aria-selected="true">15</button>
-      </div>
-      <div class="md3e-dp__cell" role="gridcell" data-range-end="true" data-has-range-start="true">
-        <button type="button" class="md3e-dp__day" tabindex="-1" aria-label="November 16, 2026" aria-selected="true">16</button>
-      </div>
-      <div class="md3e-dp__cell" role="gridcell">
-        <button type="button" class="md3e-dp__day" tabindex="-1" aria-label="November 17, 2026">17</button>
-      </div>
-      <div class="md3e-dp__cell" role="gridcell" data-outside-month="true">
-        <button type="button" class="md3e-dp__day" tabindex="-1" aria-label="December 1, 2026">1</button>
-      </div>
+      <button type="button" class="md3e-dp__day" role="gridcell" tabindex="0" data-range-start="true" data-has-range-end="true" aria-label="November 12, 2026" aria-selected="true"><span class="md3e-dp__cap">12</span></button>
+      <button type="button" class="md3e-dp__day" role="gridcell" tabindex="-1" data-in-range="true" aria-label="November 13, 2026" aria-selected="true"><span class="md3e-dp__cap">13</span></button>
+      <button type="button" class="md3e-dp__day" role="gridcell" tabindex="-1" data-in-range="true" data-today="true" aria-label="November 14, 2026 (Today)" aria-selected="true"><span class="md3e-dp__cap">14</span></button>
+      <button type="button" class="md3e-dp__day" role="gridcell" tabindex="-1" data-in-range="true" aria-label="November 15, 2026" aria-selected="true"><span class="md3e-dp__cap">15</span></button>
+      <button type="button" class="md3e-dp__day" role="gridcell" tabindex="-1" data-range-end="true" data-has-range-start="true" aria-label="November 16, 2026" aria-selected="true"><span class="md3e-dp__cap">16</span></button>
+      <button type="button" class="md3e-dp__day" role="gridcell" tabindex="-1" aria-label="November 17, 2026"><span class="md3e-dp__cap">17</span></button>
+      <button type="button" class="md3e-dp__day" role="gridcell" tabindex="-1" data-outside-month="true" aria-label="December 1, 2026"><span class="md3e-dp__cap">1</span></button>
     </div>
   </div>
 </section>
 ```
 
 ```css
-.md3e-dp {
-  --md3e-dp-cap-size: 40px;
-  --md3e-dp-edge-inset: calc((100% - var(--md3e-dp-cap-size)) / 2);
+/* Shipped in assets/components/datepicker.css */
+.md3e-datepicker {
+  --dp-cap-size: 40px;
+  --dp-edge-inset: calc((100% - var(--dp-cap-size)) / 2);
   inline-size: min(100%, 360px);
   padding: var(--md-sys-spacing-4) var(--md-sys-spacing-3) var(--md-sys-spacing-3);
   border-radius: var(--md-sys-shape-corner-extra-large); /* 28dp */
@@ -822,41 +812,41 @@ Style calendar day cells and buttons cleanly using semantic `data-*` attributes 
 
 .md3e-dp__header {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--md-sys-spacing-3);
   padding-inline: var(--md-sys-spacing-3);
   padding-block-end: var(--md-sys-spacing-2);
   border-block-end: 1px solid var(--md-sys-color-outline-variant);
 }
 
-.md3e-dp__eyebrow {
-  display: block;
-  font-size: var(--md-sys-typescale-label-medium-size);
-  line-height: var(--md-sys-typescale-label-medium-line-height);
-  color: var(--md-sys-color-on-surface-variant);
-}
-
 .md3e-dp__summary {
   font-family: var(--md-sys-typescale-brand-font);
-  font-size: var(--md-sys-typescale-headline-large-size);
-  line-height: var(--md-sys-typescale-headline-large-line-height);
-  font-weight: var(--md-sys-typescale-headline-large-weight);
+  font-size: var(--md-sys-typescale-headline-small-size);
+  line-height: var(--md-sys-typescale-headline-small-line-height);
+  font-weight: var(--md-sys-typescale-headline-small-weight);
   font-variant-numeric: tabular-nums;
 }
 
-.md3e-dp__nav {
+.md3e-dp__month-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--md-sys-spacing-1);
 }
 
-.md3e-dp__month {
+.md3e-dp__month-label {
   margin: 0;
-  margin-inline-end: auto;
   font-size: var(--md-sys-typescale-label-large-size);
   line-height: var(--md-sys-typescale-label-large-line-height);
   font-weight: var(--md-sys-typescale-label-large-weight);
   color: var(--md-sys-color-on-surface-variant);
+}
+
+.md3e-dp__nav-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--md-sys-spacing-1);
 }
 
 .md3e-dp__nav-btn {
@@ -876,6 +866,7 @@ Style calendar day cells and buttons cleanly using semantic `data-*` attributes 
   outline-offset: var(--md-sys-focus-ring-gap);
 }
 
+.md3e-dp__weekdays,
 .md3e-dp__row {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -889,20 +880,29 @@ Style calendar day cells and buttons cleanly using semantic `data-*` attributes 
   color: var(--md-sys-color-on-surface-variant);
 }
 
-.md3e-dp__cell {
+.md3e-dp__day {
   position: relative;
   display: grid;
   place-items: center;
+  inline-size: 100%;
   block-size: var(--md-sys-touch-target-min); /* 48dp day cell */
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-sys-typescale-plain-font);
+  font-size: var(--md-sys-typescale-body-medium-size);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
 }
 
 /* Continuous secondary-container connector strip sitting behind 40px circular primary caps */
-.md3e-dp__cell[data-in-range="true"]:not([data-range-start="true"]):not([data-range-end="true"])::before,
-.md3e-dp__cell[data-range-start="true"][data-has-range-end="true"]:not([data-range-end="true"]):not(:last-child)::before,
-.md3e-dp__cell[data-range-end="true"][data-has-range-start="true"]:not([data-range-start="true"]):not(:first-child)::before {
+.md3e-dp__day[data-in-range="true"]:not([data-range-start="true"]):not([data-range-end="true"])::before,
+.md3e-dp__day[data-range-start="true"][data-has-range-end="true"]:not([data-range-end="true"]):not(:last-child)::before,
+.md3e-dp__day[data-range-end="true"][data-has-range-start="true"]:not([data-range-start="true"]):not(:first-child)::before {
   content: "";
   position: absolute;
-  inset-block: calc((100% - var(--md3e-dp-cap-size)) / 2);
+  inset-block: calc((100% - var(--dp-cap-size)) / 2);
   inset-inline: 0;
   border-radius: 0;
   background: var(--md-sys-color-secondary-container);
@@ -910,84 +910,68 @@ Style calendar day cells and buttons cleanly using semantic `data-*` attributes 
   pointer-events: none;
 }
 
-.md3e-dp__cell[data-in-range="true"]:not([data-range-start="true"]):not([data-range-end="true"]):first-child::before {
-  inset-inline-start: var(--md3e-dp-edge-inset);
+.md3e-dp__day[data-in-range="true"]:not([data-range-start="true"]):not([data-range-end="true"]):first-child::before {
+  inset-inline-start: var(--dp-edge-inset);
   border-start-start-radius: var(--md-sys-shape-corner-full);
   border-end-start-radius: var(--md-sys-shape-corner-full);
 }
 
-.md3e-dp__cell[data-in-range="true"]:not([data-range-start="true"]):not([data-range-end="true"]):last-child::before {
-  inset-inline-end: var(--md3e-dp-edge-inset);
+.md3e-dp__day[data-in-range="true"]:not([data-range-start="true"]):not([data-range-end="true"]):last-child::before {
+  inset-inline-end: var(--dp-edge-inset);
   border-start-end-radius: var(--md-sys-shape-corner-full);
   border-end-end-radius: var(--md-sys-shape-corner-full);
 }
 
-.md3e-dp__cell[data-range-start="true"][data-has-range-end="true"]:not([data-range-end="true"]):not(:last-child)::before {
+.md3e-dp__day[data-range-start="true"][data-has-range-end="true"]:not([data-range-end="true"]):not(:last-child)::before {
   inset-inline: 50% 0;
 }
 
-.md3e-dp__cell[data-range-end="true"][data-has-range-start="true"]:not([data-range-start="true"]):not(:first-child)::before {
+.md3e-dp__day[data-range-end="true"][data-has-range-start="true"]:not([data-range-start="true"]):not(:first-child)::before {
   inset-inline: 0 50%;
 }
 
-.md3e-dp__cell[data-range-start="true"]:last-child::before,
-.md3e-dp__cell[data-range-end="true"]:first-child::before {
+.md3e-dp__day[data-range-start="true"]:last-child::before,
+.md3e-dp__day[data-range-end="true"]:first-child::before {
   background: transparent;
 }
 
-.md3e-dp__day {
+.md3e-dp__cap {
   position: relative;
   z-index: 1;
   display: grid;
   place-items: center;
-  inline-size: var(--md3e-dp-cap-size);
-  block-size: var(--md3e-dp-cap-size);
-  padding: 0;
+  inline-size: var(--dp-cap-size);
+  block-size: var(--dp-cap-size);
   border: 1px solid transparent;
   border-radius: var(--md-sys-shape-corner-full);
-  background: transparent;
-  color: var(--md-sys-color-on-surface);
-  font-family: var(--md-sys-typescale-plain-font);
-  font-size: var(--md-sys-typescale-body-medium-size);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
   transition: background-color var(--md-sys-motion-fast-effects),
               color var(--md-sys-motion-fast-effects);
 }
 
-/* Expand 40px visual day circle to full 48x48dp accessible hit target */
-.md3e-dp__day::before {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  min-inline-size: var(--md-sys-touch-target-min);
-  min-block-size: var(--md-sys-touch-target-min);
-}
-
-.md3e-dp__cell[data-today="true"] .md3e-dp__day {
+.md3e-dp__day[data-today="true"] .md3e-dp__cap {
   border-color: var(--md-sys-color-primary);
   color: var(--md-sys-color-primary);
 }
 
-.md3e-dp__cell[data-in-range="true"] .md3e-dp__day {
+.md3e-dp__day[data-in-range="true"] .md3e-dp__cap {
   color: var(--md-sys-color-on-secondary-container);
 }
 
-.md3e-dp__cell[data-selected="true"] .md3e-dp__day,
-.md3e-dp__cell[data-range-start="true"] .md3e-dp__day,
-.md3e-dp__cell[data-range-end="true"] .md3e-dp__day {
+.md3e-dp__day[data-selected="true"] .md3e-dp__cap,
+.md3e-dp__day[data-range-start="true"] .md3e-dp__cap,
+.md3e-dp__day[data-range-end="true"] .md3e-dp__cap {
   background: var(--md-sys-color-primary);
   border-color: var(--md-sys-color-primary);
   color: var(--md-sys-color-on-primary);
   font-weight: var(--md-sys-typescale-label-large-emphasized-weight);
 }
 
-.md3e-dp__cell[data-outside-month="true"] .md3e-dp__day {
+.md3e-dp__day[data-outside-month="true"] .md3e-dp__cap {
   color: var(--md-sys-color-on-surface-variant);
   opacity: 0.56;
 }
 
-.md3e-dp__cell[data-disabled="true"] .md3e-dp__day {
+.md3e-dp__day[data-disabled="true"] {
   opacity: var(--md-sys-state-disabled-content-opacity);
   pointer-events: none;
 }
@@ -998,21 +982,21 @@ Style calendar day cells and buttons cleanly using semantic `data-*` attributes 
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .md3e-dp__day {
+  .md3e-dp__cap {
     transition: none;
   }
 }
 
 @media (forced-colors: active) {
-  .md3e-dp__cell[data-in-range="true"]:not([data-range-start="true"]):not([data-range-end="true"])::before,
-  .md3e-dp__cell[data-range-start="true"][data-has-range-end="true"]:not([data-range-end="true"]):not(:last-child)::before,
-  .md3e-dp__cell[data-range-end="true"][data-has-range-start="true"]:not([data-range-start="true"]):not(:first-child)::before {
+  .md3e-dp__day[data-in-range="true"]:not([data-range-start="true"]):not([data-range-end="true"])::before,
+  .md3e-dp__day[data-range-start="true"][data-has-range-end="true"]:not([data-range-end="true"]):not(:last-child)::before,
+  .md3e-dp__day[data-range-end="true"][data-has-range-start="true"]:not([data-range-start="true"]):not(:first-child)::before {
     background: CanvasText;
     opacity: 0.25;
   }
-  .md3e-dp__cell[data-selected="true"] .md3e-dp__day,
-  .md3e-dp__cell[data-range-start="true"] .md3e-dp__day,
-  .md3e-dp__cell[data-range-end="true"] .md3e-dp__day {
+  .md3e-dp__day[data-selected="true"] .md3e-dp__cap,
+  .md3e-dp__day[data-range-start="true"] .md3e-dp__cap,
+  .md3e-dp__day[data-range-end="true"] .md3e-dp__cap {
     background: Highlight;
     border-color: Highlight;
     color: HighlightText;
@@ -1029,7 +1013,7 @@ Use the same MD3E visual classes above by matching each headless library's nativ
 - **Ark UI Date Picker (`@ark-ui/react/date-picker`)**:
   - `DatePicker.Content` exposes `[data-state="open|closed"]` (`surface-container-high`, `16dp` docked / `28dp` modal), and `DatePicker.TableCellTrigger` emits `[data-today]`, `[data-selected]`, `[data-in-range]`, `[data-range-start]`, `[data-range-end]`, `[data-outside-range]`, `[data-disabled]`.
 - **Radix UI / Base UI Popover + Custom `role="grid"`**:
-  - Wrap the docked `.md3e-dp` `role="grid"` inside `Popover.Content` (`[data-state="open|closed"]` in Radix; `[data-open]` / `[data-closed]` in Base UI) anchored to an Outlined Text Field (`56dp`), keeping full focus management, `Escape` dismissal, and `aria-expanded` synchronization automatically wired.
+  - Wrap the docked `.md3e-datepicker` `role="grid"` inside `Popover.Content` (`[data-state="open|closed"]` in Radix; `[data-open]` / `[data-closed]` in Base UI) anchored to an Outlined Text Field (`56dp`), keeping full focus management, `Escape` dismissal, and `aria-expanded` synchronization automatically wired.
 
 ```css
 /* Zero-conflict Headless Adapter mapping for React Aria & Ark UI Date Picker cells */
@@ -1051,7 +1035,7 @@ Use the same MD3E visual classes above by matching each headless library's nativ
   border-radius: var(--md-sys-shape-corner-full);
 }
 
-:is([data-scope="popover"][data-part="content"], .md3e-dp-popover)[data-state="open"] {
+[data-scope="popover"][data-part="content"][data-state="open"] {
   background: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface);
   border-radius: var(--md-sys-shape-corner-large);
@@ -1060,7 +1044,7 @@ Use the same MD3E visual classes above by matching each headless library's nativ
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is([data-scope="popover"][data-part="content"], .md3e-dp-popover)[data-state="open"] {
+  [data-scope="popover"][data-part="content"][data-state="open"] {
     transition: none;
   }
 }

@@ -760,7 +760,7 @@
   .seed-popover {
     --md3e-blur-tint: var(--md-sys-color-surface-container-high);
     --md3e-blur-fallback: var(--md-sys-color-surface-container-high);
-    --md3e-blur-alpha: var(--md-sys-blur-elevated-alpha);
+    --md3e-blur-alpha: var(--md3e-blur-elevated-alpha);
     gap: var(--md-sys-spacing-3);
     width: min(344px, calc(100vw - var(--md-sys-spacing-6)));
     max-block-size: calc(100dvh - var(--md-sys-spacing-8));
@@ -2100,7 +2100,6 @@
         </div>
 
         <div class="btn-group" id="align-seg-group" role="group" aria-label="Text alignment" data-group-mode="single">
-          <span class="md3e-seg-indicator" id="align-seg-indicator" aria-hidden="true"></span>
           <button type="button" class="btn-group__item" aria-label="Align left" aria-pressed="true" data-group-val="Left">
             <span class="material-symbols-outlined" aria-hidden="true">format_align_left</span>
           </button>
@@ -2191,7 +2190,6 @@
       <div class="subsection-label">Neighbor Width Squeeze (`animateWidth`) &amp; Variable-Width Icon Buttons</div>
       <div class="demo-row">
         <div class="btn-group--squeeze" id="squeeze-group" role="group" aria-label="Neighbor squeeze group">
-          <span class="md3e-seg-indicator" id="squeeze-seg-indicator" aria-hidden="true"></span>
           <button type="button" class="squeeze-btn" aria-pressed="true" data-squeeze-val="Overview">Overview</button>
           <button type="button" class="squeeze-btn" aria-pressed="false" data-squeeze-val="Metrics">Metrics</button>
           <button type="button" class="squeeze-btn" aria-pressed="false" data-squeeze-val="Logs">Logs</button>
@@ -2473,7 +2471,6 @@
             <div class="md3e-dp__header">
               <span class="md3e-dp__summary" id="prim-dp-summary" aria-live="polite">Single: Nov 18, 2026</span>
               <div class="btn-group" id="prim-dp-mode-group" role="group" aria-label="Date picker mode" data-group-mode="single">
-                <span class="md3e-seg-indicator" id="prim-dp-mode-indicator" aria-hidden="true"></span>
                 <button type="button" class="btn-group__item" id="prim-dp-mode-single" aria-pressed="true" data-dp-mode="single">Single</button>
                 <button type="button" class="btn-group__item" id="prim-dp-mode-range" aria-pressed="false" data-dp-mode="range">Range</button>
               </div>
@@ -3869,7 +3866,6 @@
         if (!sec.hidden) sec.classList.add('is-stagger-enter');
       });
     }
-    syncAllSegIndicators(true);
   }
 
   const viewFadeSpring = createSpringAnimator({
@@ -4067,79 +4063,6 @@
     expressiveStatus.textContent = `Align: ${align} | Format: ${formats}`;
   }
 
-  const segSyncHandlers = [];
-  function syncAllSegIndicators(immediate = false) {
-    segSyncHandlers.forEach((fn) => fn(immediate));
-  }
-
-  function attachSpringSegmentedIndicator(groupEl, itemSelector, indicatorEl) {
-    if (!groupEl || !indicatorEl) return;
-    const items = [...groupEl.querySelectorAll(itemSelector)];
-    if (!items.length) return;
-    let curX = 0;
-    let curW = 0;
-    const render = () => {
-      indicatorEl.style.transform = `translateX(${curX.toFixed(2)}px)`;
-      indicatorEl.style.width = `${Math.max(0, curW).toFixed(2)}px`;
-    };
-    const xSpring = createSpringAnimator({
-      initialValue: 0,
-      stiffness: 1400,
-      damping: 0.86,
-      precision: 0.1,
-      onUpdate: (v) => { curX = v; render(); },
-    });
-    const wSpring = createSpringAnimator({
-      initialValue: 0,
-      stiffness: 1400,
-      damping: 0.86,
-      precision: 0.1,
-      onUpdate: (v) => { curW = v; render(); },
-    });
-    const sync = (immediate = false) => {
-      const active = items.find((b) => b.getAttribute('aria-pressed') === 'true') || items[0];
-      if (!active || active.offsetWidth === 0) return;
-      const nextX = active.offsetLeft;
-      const nextW = active.offsetWidth;
-      if (immediate) {
-        xSpring.snap(nextX);
-        wSpring.snap(nextW);
-        return;
-      }
-      if (xSpring.target === nextX && wSpring.target === nextW) return;
-      const preset = resolveSpringPreset('fast', 'spatial', root);
-      const safePreset = { stiffness: preset.stiffness, damping: Math.max(0.78, preset.damping) };
-      xSpring.configure(safePreset);
-      wSpring.configure(safePreset);
-      xSpring.setTarget(nextX);
-      wSpring.setTarget(nextW);
-    };
-    segSyncHandlers.push(sync);
-    if ('ResizeObserver' in window) {
-      const ro = new ResizeObserver(() => sync(false));
-      ro.observe(groupEl);
-      items.forEach((it) => ro.observe(it));
-    }
-    sync(true);
-    requestAnimationFrame(() => sync(true));
-  }
-
-  attachSpringSegmentedIndicator(
-    document.getElementById('align-seg-group'),
-    '.btn-group__item',
-    document.getElementById('align-seg-indicator'),
-  );
-  attachSpringSegmentedIndicator(
-    document.getElementById('squeeze-group'),
-    '.squeeze-btn',
-    document.getElementById('squeeze-seg-indicator'),
-  );
-  attachSpringSegmentedIndicator(
-    document.getElementById('prim-dp-mode-group'),
-    '.btn-group__item',
-    document.getElementById('prim-dp-mode-indicator'),
-  );
-
   document.querySelectorAll('#section-expressive .btn-group').forEach((group) => {
     const mode = group.dataset.groupMode || 'single';
     group.querySelectorAll('.btn-group__item').forEach((btn) => {
@@ -4149,7 +4072,6 @@
         } else {
           group.querySelectorAll('.btn-group__item').forEach((b) => b.setAttribute('aria-pressed', 'false'));
           btn.setAttribute('aria-pressed', 'true');
-          syncAllSegIndicators(false);
         }
         updateGroupSummary();
       });
@@ -5333,7 +5255,6 @@
         viewMonth = synced.getMonth();
         focusedIso = singleIso;
       }
-      syncAllSegIndicators(false);
       renderDatePickerGrid();
       const summaryText = updateDpSummary();
       if (primStatus) primStatus.textContent = `Date Picker mode -> ${summaryText}`;
@@ -5752,7 +5673,6 @@
     btn.addEventListener('click', () => {
       document.querySelectorAll('#squeeze-group .squeeze-btn').forEach((b) => b.setAttribute('aria-pressed', 'false'));
       btn.setAttribute('aria-pressed', 'true');
-      syncAllSegIndicators(false);
       showToast(`Squeeze group -> ${btn.dataset.squeezeVal}`);
     });
   });

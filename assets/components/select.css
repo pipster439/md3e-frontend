@@ -196,6 +196,18 @@
   outline: var(--md-sys-focus-ring-width) solid var(--md-sys-color-secondary);
   outline-offset: var(--md-sys-focus-ring-gap);
 }
+.md3e-select__trigger:disabled,
+.md3e-select__trigger[aria-disabled="true"],
+.md3e-select__option[aria-disabled="true"],
+.md3e-select__option[data-disabled="true"],
+.md3e-base-select:disabled,
+.md3e-base-select[aria-disabled="true"] {
+  background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-container-opacity) * 100%), transparent);
+  color: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-content-opacity) * 100%), transparent);
+  border-color: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-container-opacity) * 100%), transparent);
+  cursor: default;
+  pointer-events: none;
+}
 @supports (appearance: base-select) {
   .md3e-base-select,
   .md3e-base-select::picker(select) {

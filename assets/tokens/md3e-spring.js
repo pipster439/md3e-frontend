@@ -191,7 +191,7 @@ export function synthesizeSpringLinearCss(
     if (safeZ < 1 && t <= 3.0 && pos > peak) {
       peak = pos;
     }
-    if (Math.abs(pos - 1) >= 0.001 || Math.abs(vel) >= 0.02) {
+    if (Math.abs(pos - 1) >= 0.001) {
       lastOut = t;
     }
   }

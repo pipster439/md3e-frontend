@@ -391,7 +391,7 @@ function closeVtModal() {
 5. **Non-Occluding Titlebar Status Capsule (`#titlebar-status-pill`)**:
    - A debounced `role="status" aria-live="polite"` capsule embedded in the `44px` frameless titlebar (paired with a `tabular-nums` spring counter helper), keeping operational status visible without floating over bottom toolbars or content.
 6. **`dt`-Invariant `document.hidden`-Only Pause Policy**:
-   - `md3e-spring.js`, `md3e-morph.js`, and continuous wavy/canvas animations compute clamped `performance.now()` delta (`dt` in `0.0005s..0.05s`, with a `1/60` frame-1 baseline) so `60Hz`, `120Hz`, `144Hz`, and `240Hz` panels animate at identical physical speed (`synthesizeSpringLinearCss(340, 0.76, 36)` settles at `500ms`, `2.54%` peak overshoot).
+   - `md3e-spring.js`, `md3e-morph.js`, and continuous wavy/canvas animations compute clamped `performance.now()` delta (`dt` in `0.0005s..0.05s`, with a `1/60` frame-1 baseline) so `60Hz`, `120Hz`, `144Hz`, and `240Hz` panels animate at identical physical speed (`synthesizeSpringLinearCss(340, 0.76, 36)` settles at `460ms`, `2.54%` peak overshoot).
    - Animation loops subscribe to `document` `visibilitychange` and pause **only** when `document.hidden === true`, rebasing `lastTs` seamlessly upon returning to the foreground — **never** stalling background wavy progress bars or 7-shape loaders while frosted blur, drawers, or dialogs are open in the foreground.
 
 ```html

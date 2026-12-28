@@ -31,10 +31,35 @@
   inset: -15px;
   min-width: var(--md-sys-touch-target-min);
   min-height: var(--md-sys-touch-target-min);
+  background: radial-gradient(circle, var(--md3e-checkbox-state-bg, transparent) 0 20px, transparent 20.5px);
+  pointer-events: none;
+  transition: background var(--md-sys-motion-fast-effects);
 }
-.md3e-checkbox:checked {
+.md3e-checkbox:hover:not(:disabled):not([aria-disabled="true"])::before {
+  --md3e-checkbox-state-bg: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-hover-state-layer-opacity) * 100%), transparent);
+}
+.md3e-checkbox:focus-visible:not(:disabled):not([aria-disabled="true"])::before {
+  --md3e-checkbox-state-bg: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-focus-state-layer-opacity) * 100%), transparent);
+}
+.md3e-checkbox:active:not(:disabled):not([aria-disabled="true"])::before {
+  --md3e-checkbox-state-bg: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-pressed-state-layer-opacity) * 100%), transparent);
+}
+.md3e-checkbox:checked,
+.md3e-checkbox:indeterminate {
   background: var(--md-sys-color-primary);
   border-color: var(--md-sys-color-primary);
+}
+.md3e-checkbox:checked:hover:not(:disabled):not([aria-disabled="true"])::before,
+.md3e-checkbox:indeterminate:hover:not(:disabled):not([aria-disabled="true"])::before {
+  --md3e-checkbox-state-bg: color-mix(in oklab, var(--md-sys-color-primary) calc(var(--md-sys-state-hover-state-layer-opacity) * 100%), transparent);
+}
+.md3e-checkbox:checked:focus-visible:not(:disabled):not([aria-disabled="true"])::before,
+.md3e-checkbox:indeterminate:focus-visible:not(:disabled):not([aria-disabled="true"])::before {
+  --md3e-checkbox-state-bg: color-mix(in oklab, var(--md-sys-color-primary) calc(var(--md-sys-state-focus-state-layer-opacity) * 100%), transparent);
+}
+.md3e-checkbox:checked:active:not(:disabled):not([aria-disabled="true"])::before,
+.md3e-checkbox:indeterminate:active:not(:disabled):not([aria-disabled="true"])::before {
+  --md3e-checkbox-state-bg: color-mix(in oklab, var(--md-sys-color-primary) calc(var(--md-sys-state-pressed-state-layer-opacity) * 100%), transparent);
 }
 .md3e-checkbox:checked::after {
   content: "\2713";
@@ -43,13 +68,35 @@
   font-weight: var(--md-sys-typescale-label-medium-emphasized-weight);
   line-height: 1;
 }
+.md3e-checkbox:indeterminate::after {
+  content: "";
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--md-sys-color-on-primary);
+}
 .md3e-checkbox:focus-visible {
   outline: var(--md-sys-focus-ring-width) solid var(--md-sys-color-secondary);
   outline-offset: var(--md-sys-focus-ring-gap);
 }
+.md3e-checkbox:disabled,
+.md3e-checkbox[aria-disabled="true"] {
+  border-color: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-content-opacity) * 100%), transparent);
+  background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-container-opacity) * 100%), transparent);
+  cursor: default;
+  pointer-events: none;
+}
+.md3e-checkbox:disabled:checked,
+.md3e-checkbox[aria-disabled="true"]:checked,
+.md3e-checkbox:disabled:indeterminate,
+.md3e-checkbox[aria-disabled="true"]:indeterminate {
+  background: color-mix(in oklab, var(--md-sys-color-on-surface) calc(var(--md-sys-state-disabled-content-opacity) * 100%), transparent);
+  border-color: transparent;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .md3e-checkbox {
+  .md3e-checkbox,
+  .md3e-checkbox::before {
     transition: none;
   }
 }
@@ -58,6 +105,7 @@
   .md3e-checkbox {
     border: 1px solid CanvasText;
   }
+  .md3e-checkbox:indeterminate,
   .md3e-checkbox:checked {
     forced-color-adjust: none;
     background: Highlight;
@@ -67,15 +115,23 @@
   .md3e-checkbox:checked::after {
     color: HighlightText;
   }
-  .md3e-checkbox:disabled {
+  .md3e-checkbox:indeterminate::after {
+    background: HighlightText;
+  }
+  .md3e-checkbox:disabled,
+  .md3e-checkbox[aria-disabled="true"] {
     border-color: GrayText;
   }
-  .md3e-checkbox:disabled:checked {
+  .md3e-checkbox:disabled:checked,
+  .md3e-checkbox:disabled:indeterminate {
     background: GrayText;
     border-color: GrayText;
     color: Canvas;
   }
   .md3e-checkbox:disabled:checked::after {
     color: Canvas;
+  }
+  .md3e-checkbox:disabled:indeterminate::after {
+    background: Canvas;
   }
 }
