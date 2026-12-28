@@ -246,12 +246,10 @@
 
 <script>
   const themeBtn = document.getElementById('minimal-theme-btn');
-  const themeLabel = document.getElementById('minimal-theme-label');
   themeBtn?.addEventListener('click', () => {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
     document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
     themeBtn.setAttribute('aria-pressed', String(!isDark));
-    if (themeLabel) themeLabel.textContent = isDark ? 'Dark Mode' : 'Light Mode';
   });
 
   document.querySelectorAll('.md3e-switch').forEach((sw) => {
@@ -296,11 +294,13 @@
   });
   document.getElementById('min-dialog-cancel')?.addEventListener('click', () => {
     dlg?.close('cancel');
-    if (dlgStatus) dlgStatus.textContent = 'Dismissed';
   });
   document.getElementById('min-dialog-confirm')?.addEventListener('click', () => {
     dlg?.close('confirm');
-    if (dlgStatus) dlgStatus.textContent = 'Confirmed';
+  });
+  dlg?.addEventListener('close', () => {
+    if (!dlgStatus) return;
+    dlgStatus.textContent = dlg.returnValue === 'confirm' ? 'Confirmed' : 'Dismissed';
   });
 </script>
 </body>

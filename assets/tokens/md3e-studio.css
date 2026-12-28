@@ -658,6 +658,11 @@
   white-space: pre;
 }
 
+#studio-css-output:focus-visible {
+  outline: var(--md-sys-focus-ring-width, 3px) solid var(--md-sys-color-secondary);
+  outline-offset: var(--md-sys-focus-ring-gap, 2px);
+}
+
 /* ----------------------------------------------------------------------------
  * 6. Frosted Command Palette Dialog (<dialog class="studio-cmd-dialog">)
  * -------------------------------------------------------------------------- */

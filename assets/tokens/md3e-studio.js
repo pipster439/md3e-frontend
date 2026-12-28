@@ -532,6 +532,79 @@ export function formatStudioCssPatch(valuesOrState, { hdrEnabled } = {}) {
 }
 
 /**
+ * Synchronize ARIA toggle state according to the element's semantic role.
+ * Elements with `role="switch"` use `aria-checked` (and never `aria-pressed`),
+ * while toggle buttons use `aria-pressed`.
+ *
+ * @param {Element|null|undefined} el
+ * @param {boolean} nextState
+ * @returns {boolean}
+ */
+export function syncAriaToggleState(el, nextState, { role } = {}) {
+  const checked = Boolean(nextState);
+  if (!el || typeof el.setAttribute !== 'function') return checked;
+  const resolvedRole = role ?? (typeof el.getAttribute === 'function' ? el.getAttribute('role') : null);
+  if (resolvedRole === 'switch' || resolvedRole === 'checkbox' || resolvedRole === 'menuitemcheckbox' || resolvedRole === 'radio') {
+    el.setAttribute('aria-checked', String(checked));
+    if (typeof el.removeAttribute === 'function') {
+      el.removeAttribute('aria-pressed');
+    }
+  } else {
+    el.setAttribute('aria-pressed', String(checked));
+  }
+  return checked;
+}
+
+/**
+ * Create a polite `role="status"` live-region announcer with optional debouncing
+ * to prevent screen reader announcement flooding during rapid input changes.
+ *
+ * @param {Element|null|undefined} regionEl
+ * @param {{ debounceMs?: number }} [opts]
+ */
+export function createPoliteAnnouncer(regionEl, { debounceMs = 0 } = {}) {
+  let timer = null;
+  let destroyed = false;
+
+  function write(message) {
+    if (destroyed || !regionEl) return;
+    const text = String(message ?? '');
+    if (regionEl.textContent === text && text !== '') {
+      regionEl.textContent = '';
+    }
+    regionEl.textContent = text;
+  }
+
+  return {
+    announce(message, { immediate = false } = {}) {
+      if (destroyed || !regionEl) return;
+      clearTimeout(timer);
+      timer = null;
+      if (immediate || debounceMs <= 0) {
+        write(message);
+        return;
+      }
+      timer = setTimeout(() => {
+        timer = null;
+        write(message);
+      }, debounceMs);
+    },
+    clear() {
+      clearTimeout(timer);
+      timer = null;
+      if (!destroyed && regionEl) {
+        regionEl.textContent = '';
+      }
+    },
+    destroy() {
+      destroyed = true;
+      clearTimeout(timer);
+      timer = null;
+    },
+  };
+}
+
+/**
  * Debounced non-occluding titlebar status capsule controller.
  * Keeps `aria-live="polite"` announcements calm during continuous pointer scrubs.
  */
@@ -807,7 +880,7 @@ export function initPersonalStudio({
     }
 
     if (toggleBtnEl) {
-      toggleBtnEl.setAttribute('aria-checked', String(hdrState.enabled));
+      syncAriaToggleState(toggleBtnEl, hdrState.enabled, { role: 'switch' });
     }
   }
 
