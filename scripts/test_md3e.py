@@ -2944,5 +2944,361 @@ console.log(JSON.stringify({
         self.assertNotIn('aria-keyshortcuts="["', bento_html)
 
 
+    def test_studio_scrubber_drag_perf_and_spring_memoization(self) -> None:
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node is unavailable for JS studio perf regression test")
+
+        js_driver = r"""
+import { performance } from 'node:perf_hooks';
+import { synthesizeSpringLinearCss } from './assets/tokens/md3e-spring.js';
+import { initPersonalStudio, STUDIO_PARAM_SCHEMA } from './assets/tokens/md3e-studio.js';
+
+// 1. Verify synthesizeSpringLinearCss memoization & immutability
+const first = synthesizeSpringLinearCss(340, 0.76, 36);
+first.durationMs = -999; // Mutate returned clone to verify cache integrity
+const second = synthesizeSpringLinearCss(340, 0.76, 36);
+const tMemoStart = performance.now();
+for (let i = 0; i < 200; i++) {
+  synthesizeSpringLinearCss(340, 0.76, 36);
+}
+const memo200Ms = performance.now() - tMemoStart;
+
+// Bounded cache smoke test (>64 unique entries)
+for (let k = 200; k < 270; k++) {
+  synthesizeSpringLinearCss(k, 0.76, 36);
+}
+const afterEvict = synthesizeSpringLinearCss(340, 0.76, 36);
+
+// 2. Benchmark 120-event sub-pixel blurPx drag with mock DOM + rAF + localStorage
+const makeStyle = () => {
+  const map = new Map();
+  return {
+    setProperty: (k, v) => map.set(k, v),
+    removeProperty: (k) => map.delete(k),
+    getPropertyValue: (k) => map.get(k) || '',
+  };
+};
+const makeEl = (extra = {}) => {
+  const attrs = new Map();
+  const listeners = new Map();
+  return {
+    dataset: {},
+    style: makeStyle(),
+    textContent: '',
+    setAttribute: (k, v) => attrs.set(k, String(v)),
+    getAttribute: (k) => attrs.get(k) ?? null,
+    addEventListener: (t, fn) => {
+      if (!listeners.has(t)) listeners.set(t, []);
+      listeners.get(t).push(fn);
+    },
+    removeEventListener: (t, fn) => {
+      const arr = listeners.get(t) || [];
+      listeners.set(t, arr.filter((f) => f !== fn));
+    },
+    dispatch: (t, e = {}) => {
+      for (const fn of (listeners.get(t) || [])) fn(e);
+    },
+    focus() {},
+    setPointerCapture() {},
+    ...extra,
+  };
+};
+
+let querySelectorAllCalls = 0;
+let querySelectorCalls = 0;
+let storageSetCalls = 0;
+const storageMap = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+  setItem: (k, v) => {
+    storageSetCalls++;
+    storageMap.set(k, String(v));
+  },
+  removeItem: (k) => storageMap.delete(k),
+};
+
+let nextRafId = 1;
+const rafQueue = new Map();
+globalThis.requestAnimationFrame = (cb) => {
+  const id = nextRafId++;
+  rafQueue.set(id, cb);
+  return id;
+};
+globalThis.cancelAnimationFrame = (id) => {
+  rafQueue.delete(id);
+};
+const flushRaf = () => {
+  const entries = Array.from(rafQueue.entries());
+  rafQueue.clear();
+  for (const [, cb] of entries) cb(performance.now());
+};
+
+const scrubbers = Object.keys(STUDIO_PARAM_SCHEMA).map((key) => {
+  const valNode = { textContent: '' };
+  const el = makeEl({
+    getBoundingClientRect: () => ({ left: 100, width: 200 }),
+    querySelector: (sel) => {
+      querySelectorCalls++;
+      return sel === '.studio-scrubber__val' ? valNode : null;
+    },
+  });
+  el.dataset.scrubberKey = key;
+  el._valNode = valNode;
+  return el;
+});
+const splitHandle = makeEl();
+const docListeners = new Map();
+globalThis.document = {
+  documentElement: makeEl(),
+  querySelectorAll: (sel) => {
+    querySelectorAllCalls++;
+    if (sel.includes('studio-scrubber')) return scrubbers;
+    if (sel.includes('studio-split-handle')) return [splitHandle];
+    return [];
+  },
+  addEventListener: (t, fn) => {
+    if (!docListeners.has(t)) docListeners.set(t, []);
+    docListeners.get(t).push(fn);
+  },
+  removeEventListener: (t, fn) => {
+    const arr = docListeners.get(t) || [];
+    docListeners.set(t, arr.filter((f) => f !== fn));
+  },
+  getElementById: () => null,
+};
+globalThis.window = {
+  matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+  location: { search: '', hash: '' },
+  addEventListener() {},
+  removeEventListener() {},
+};
+globalThis.CSS = { supports: () => false };
+
+const rootEl = globalThis.document.documentElement;
+rootEl.dataset.studioProfile = 'personal-studio';
+const telemetryEl = makeEl();
+const cssOutputEl = makeEl();
+let onChangeCalls = 0;
+
+const ctrl = initPersonalStudio({
+  rootEl,
+  telemetryEl,
+  cssOutputEl,
+  persistStorage: true,
+  onChange: () => { onChangeCalls++; },
+});
+
+// Reset counters after initial mount
+querySelectorAllCalls = 0;
+querySelectorCalls = 0;
+storageSetCalls = 0;
+onChangeCalls = 0;
+
+// Unchanged setParam guard test
+const snapBeforeUnchanged = ctrl.setParam('blurPx', 28, { source: 'default' });
+const onChangeAfterUnchanged = onChangeCalls;
+
+// 120-event sub-pixel blurPx drag (starts at 50% = 28px, drags right across ~11px -> 11 quantized steps)
+const blurEl = scrubbers.find((el) => el.dataset.scrubberKey === 'blurPx');
+const tDragStart = performance.now();
+blurEl.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 200, preventDefault() {} });
+for (let i = 1; i <= 120; i++) {
+  blurEl.dispatch('pointermove', { pointerId: 1, clientX: 200 + i * 0.45, shiftKey: false });
+  if (i % 4 === 0) flushRaf();
+}
+const storageWritesBeforeUp = storageSetCalls;
+blurEl.dispatch('pointerup', { pointerId: 1 });
+const dragElapsedMs = performance.now() - tDragStart;
+
+const finalState = ctrl.getState();
+const blurCssVar = STUDIO_PARAM_SCHEMA.blurPx.cssVar;
+const finalCssBlur = rootEl.style.getPropertyValue(blurCssVar);
+const storedRaw = Array.from(storageMap.values())[0] || null;
+
+ctrl.destroy();
+
+console.log(JSON.stringify({
+  cacheUnmutated: second.durationMs !== -999 && second.durationMs === afterEvict.durationMs,
+  memo200Ms,
+  onChangeAfterUnchanged,
+  querySelectorAllCalls,
+  querySelectorCalls,
+  storageWritesBeforeUp,
+  storageSetCalls,
+  onChangeCalls,
+  dragElapsedMs,
+  finalBlur: finalState.values.blurPx,
+  finalCssBlur,
+  hasLinearEasing: typeof finalState.synthesizedSpring.linearEasing === 'string'
+    && finalState.synthesizedSpring.linearEasing.startsWith('linear('),
+  storedBlur: storedRaw ? JSON.parse(storedRaw).values.blurPx : null,
+  hasTelemetry: telemetryEl.textContent.includes('"blurPx": 39'),
+  hasCssPatch: cssOutputEl.textContent.includes(`${blurCssVar}: 39px;`),
+  snapMatches: snapBeforeUnchanged.values.blurPx === 28,
+}));
+"""
+        raw = subprocess.check_output(
+            [node_bin, "--input-type=module", "-e", js_driver],
+            cwd=str(ROOT_DIR),
+            text=True,
+        )
+        out = json.loads(raw)
+        self.assertTrue(out["cacheUnmutated"])
+        self.assertLess(out["memo200Ms"], 20.0, f"Memoized 200 calls too slow: {out['memo200Ms']}ms")
+        self.assertEqual(out["onChangeAfterUnchanged"], 0)
+        self.assertEqual(out["querySelectorAllCalls"], 0)
+        self.assertEqual(out["querySelectorCalls"], 0)
+        self.assertEqual(out["storageWritesBeforeUp"], 0)
+        self.assertEqual(out["storageSetCalls"], 1)
+        self.assertLessEqual(out["onChangeCalls"], 15, f"Unchanged-value guard did not skip redundant syncs: {out['onChangeCalls']}")
+        self.assertLess(out["dragElapsedMs"], 20.0, f"120-event drag exceeded 20ms budget: {out['dragElapsedMs']}ms")
+        self.assertEqual(out["finalBlur"], 39)
+        self.assertEqual(out["finalCssBlur"], "39px")
+        self.assertEqual(out["storedBlur"], 39)
+        self.assertTrue(out["hasLinearEasing"])
+        self.assertTrue(out["hasTelemetry"])
+        self.assertTrue(out["hasCssPatch"])
+        self.assertTrue(out["snapMatches"])
+
+    def test_studio_single_pointer_scrubbers_and_split_handle_accessibility(self) -> None:
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node is unavailable for JS single-pointer a11y test")
+
+        js_driver = r"""
+import { initPersonalStudio, STUDIO_PARAM_SCHEMA } from './assets/tokens/md3e-studio.js';
+
+const makeStyle = () => {
+  const map = new Map();
+  return {
+    setProperty: (k, v) => map.set(k, v),
+    removeProperty: (k) => map.delete(k),
+    getPropertyValue: (k) => map.get(k) || '',
+  };
+};
+const makeEl = (extra = {}) => {
+  const attrs = new Map();
+  const listeners = new Map();
+  return {
+    dataset: {},
+    style: makeStyle(),
+    textContent: '',
+    setAttribute: (k, v) => attrs.set(k, String(v)),
+    getAttribute: (k) => attrs.get(k) ?? null,
+    addEventListener: (t, fn) => {
+      if (!listeners.has(t)) listeners.set(t, []);
+      listeners.get(t).push(fn);
+    },
+    removeEventListener: (t, fn) => {
+      const arr = listeners.get(t) || [];
+      listeners.set(t, arr.filter((f) => f !== fn));
+    },
+    dispatch: (t, e = {}) => {
+      for (const fn of (listeners.get(t) || [])) fn(e);
+    },
+    focus() {},
+    setPointerCapture() {},
+    ...extra,
+  };
+};
+
+const scrubbers = Object.keys(STUDIO_PARAM_SCHEMA).map((key) => {
+  const valNode = { textContent: '' };
+  const el = makeEl({
+    getBoundingClientRect: () => ({ left: 100, width: 200 }),
+    querySelector: (sel) => (sel === '.studio-scrubber__val' ? valNode : null),
+  });
+  el.dataset.scrubberKey = key;
+  el._valNode = valNode;
+  return el;
+});
+const docListeners = new Map();
+globalThis.document = {
+  documentElement: makeEl(),
+  querySelectorAll: (sel) => (sel.includes('studio-scrubber') ? scrubbers : []),
+  addEventListener: (t, fn) => {
+    if (!docListeners.has(t)) docListeners.set(t, []);
+    docListeners.get(t).push(fn);
+  },
+  removeEventListener: (t, fn) => {
+    const arr = docListeners.get(t) || [];
+    docListeners.set(t, arr.filter((f) => f !== fn));
+  },
+  getElementById: () => null,
+};
+globalThis.window = {
+  matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+  location: { search: '', hash: '' },
+  addEventListener() {},
+  removeEventListener() {},
+};
+globalThis.CSS = { supports: () => false };
+
+const rootEl = globalThis.document.documentElement;
+rootEl.dataset.studioProfile = 'personal-studio';
+const ctrl = initPersonalStudio({ rootEl, persistStorage: false });
+
+// 1. Click-to-set at 85% across blurPx track without pointermove
+const blurEl = scrubbers.find((el) => el.dataset.scrubberKey === 'blurPx');
+const beforeClick = Number(blurEl.getAttribute('aria-valuenow'));
+blurEl.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 100 + 200 * 0.85, preventDefault() {} });
+const afterClickNow = Number(blurEl.getAttribute('aria-valuenow'));
+const afterClickText = blurEl.getAttribute('aria-valuetext');
+blurEl.dispatch('pointerup', { pointerId: 1 });
+
+// 2. Delegated - / + step buttons for all 11 scrubbers
+const stepResults = {};
+const fireDocClick = (btn) => {
+  for (const fn of (docListeners.get('click') || [])) {
+    fn({ target: { closest: (sel) => (sel === '[data-scrubber-step-key]' ? btn : null) } });
+  }
+};
+for (const [key, spec] of Object.entries(STUDIO_PARAM_SCHEMA)) {
+  const el = scrubbers.find((s) => s.dataset.scrubberKey === key);
+  const start = Number(el.getAttribute('aria-valuenow'));
+  fireDocClick({ dataset: { scrubberStepKey: key, scrubberStepDir: '1' } });
+  const afterInc = Number(el.getAttribute('aria-valuenow'));
+  const afterIncText = el.getAttribute('aria-valuetext');
+  const afterIncValText = el._valNode.textContent;
+  fireDocClick({ dataset: { scrubberStepKey: key, scrubberStepDir: '-1' } });
+  const afterDec = Number(el.getAttribute('aria-valuenow'));
+  const expectedInc = Math.min(spec.max, Math.round((start + spec.step) * 100) / 100);
+  const expectedDec = Math.max(spec.min, Math.round((afterInc - spec.step) * 100) / 100);
+  stepResults[key] = {
+    incOk: Math.abs(afterInc - expectedInc) < 1e-6
+      && afterIncText === afterIncValText
+      && afterIncText.includes(String(afterInc)),
+    decOk: Math.abs(afterDec - expectedDec) < 1e-6,
+  };
+}
+
+ctrl.destroy();
+console.log(JSON.stringify({ beforeClick, afterClickNow, afterClickText, stepResults }));
+"""
+        raw = subprocess.check_output(
+            [node_bin, "--input-type=module", "-e", js_driver],
+            cwd=str(ROOT_DIR),
+            text=True,
+        )
+        out = json.loads(raw)
+        self.assertEqual(out["beforeClick"], 28)
+        self.assertEqual(out["afterClickNow"], 42)
+        self.assertEqual(out["afterClickText"], "42px")
+        for key, res in out["stepResults"].items():
+            self.assertTrue(res["incOk"], f"Increment step button failed for {key}")
+            self.assertTrue(res["decOk"], f"Decrement step button failed for {key}")
+
+        # Verify markup & CSS for all 22 scrubber step buttons, 3 split buttons, and >=24px split handle
+        bento_html = BENTO_HTML.read_text(encoding="utf-8")
+        studio_css = (ROOT_DIR / "assets" / "tokens" / "md3e-studio.css").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r'data-scrubber-step-dir="-1"', bento_html)), 11)
+        self.assertEqual(len(re.findall(r'data-scrubber-step-dir="1"', bento_html)), 11)
+        for btn_id in ("btn-split-decrease", "btn-split-reset", "btn-split-increase"):
+            self.assertIn(f'id="{btn_id}"', bento_html)
+        self.assertIn("min-inline-size: 24px;", studio_css)
+        self.assertIn("z-index: 2;", studio_css)
+
+
 if __name__ == "__main__":
     unittest.main()

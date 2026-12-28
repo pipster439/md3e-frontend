@@ -620,7 +620,7 @@
 
   @media (min-width: 1200px) {
     .bento-split-row {
-      grid-template-columns: calc(var(--md-studio-split-ratio, 58%) - 8px) 16px minmax(0, 1fr);
+      grid-template-columns: calc(var(--md-studio-split-ratio, 58%) - 14px) 28px minmax(0, 1fr);
       column-gap: 0;
       row-gap: var(--md-sys-spacing-4);
     }
@@ -2131,17 +2131,24 @@
           <div id="telemetry-filter-status" class="md3e-visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
         </article>
 
-        <div
-          class="studio-split-handle"
-          id="bento-split-handle"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize telemetry and stream panels (double-click or Enter to spring reset)"
-          aria-valuemin="32"
-          aria-valuemax="68"
-          aria-valuenow="58"
-          tabindex="0"
-        ></div>
+        <div class="studio-split-column" id="bento-split-column">
+          <div
+            class="studio-split-handle"
+            id="bento-split-handle"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize telemetry and stream panels (double-click or Enter to spring reset)"
+            aria-valuemin="32"
+            aria-valuemax="68"
+            aria-valuenow="58"
+            tabindex="0"
+          ></div>
+          <div class="studio-split-controls" role="group" aria-label="Resize telemetry and stream panels">
+            <button type="button" class="studio-step-btn studio-split-btn" id="btn-split-decrease" data-split-action="decrease" aria-label="Narrow telemetry panel">−</button>
+            <button type="button" class="studio-step-btn studio-split-btn" id="btn-split-reset" data-split-action="reset" aria-label="Reset split panels to 58%">↺</button>
+            <button type="button" class="studio-step-btn studio-split-btn" id="btn-split-increase" data-split-action="increase" aria-label="Widen telemetry panel">+</button>
+          </div>
+        </div>
 
         <!-- CARD 5: Runtime Stream + 7-Polygon Loader + View Transitions Expand -->
         <article class="bento-card bento-vt-source" id="event-stream-card" data-bento-views="all stream" data-context-menu="bento-card" data-context-title="Runtime Event Stream" data-studio-spotlight>
@@ -2285,33 +2292,53 @@
       </button>
     </div>
     <div class="studio-tuner__row">
-      <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="hdrBoost" aria-label="HDR Headroom" aria-valuemin="0" aria-valuemax="100" aria-valuenow="35" aria-valuetext="35%">
-        <span class="studio-scrubber__name">HDR Headroom</span>
-        <span class="studio-scrubber__val">35%</span>
+      <div class="studio-scrubber-control">
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="hdrBoost" data-scrubber-step-dir="-1" aria-label="Decrease HDR Headroom">−</button>
+        <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="hdrBoost" aria-label="HDR Headroom" aria-valuemin="0" aria-valuemax="100" aria-valuenow="35" aria-valuetext="35%">
+          <span class="studio-scrubber__name">HDR Headroom</span>
+          <span class="studio-scrubber__val">35%</span>
+        </div>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="hdrBoost" data-scrubber-step-dir="1" aria-label="Increase HDR Headroom">+</button>
       </div>
     </div>
     <div class="studio-tuner__row">
-      <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="blurPx" aria-label="Backdrop Blur" aria-valuemin="8" aria-valuemax="48" aria-valuenow="28" aria-valuetext="28px">
-        <span class="studio-scrubber__name">Backdrop Blur</span>
-        <span class="studio-scrubber__val">28px</span>
+      <div class="studio-scrubber-control">
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="blurPx" data-scrubber-step-dir="-1" aria-label="Decrease Backdrop Blur">−</button>
+        <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="blurPx" aria-label="Backdrop Blur" aria-valuemin="8" aria-valuemax="48" aria-valuenow="28" aria-valuetext="28px">
+          <span class="studio-scrubber__name">Backdrop Blur</span>
+          <span class="studio-scrubber__val">28px</span>
+        </div>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="blurPx" data-scrubber-step-dir="1" aria-label="Increase Backdrop Blur">+</button>
       </div>
     </div>
     <div class="studio-tuner__row">
-      <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="glassAlpha" aria-label="Glass Opacity" aria-valuemin="32" aria-valuemax="88" aria-valuenow="56" aria-valuetext="56%">
-        <span class="studio-scrubber__name">Glass Opacity</span>
-        <span class="studio-scrubber__val">56%</span>
+      <div class="studio-scrubber-control">
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="glassAlpha" data-scrubber-step-dir="-1" aria-label="Decrease Glass Opacity">−</button>
+        <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="glassAlpha" aria-label="Glass Opacity" aria-valuemin="32" aria-valuemax="88" aria-valuenow="56" aria-valuetext="56%">
+          <span class="studio-scrubber__name">Glass Opacity</span>
+          <span class="studio-scrubber__val">56%</span>
+        </div>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="glassAlpha" data-scrubber-step-dir="1" aria-label="Increase Glass Opacity">+</button>
       </div>
     </div>
     <div class="studio-tuner__row">
-      <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="glassSaturate" aria-label="Optical Saturate" aria-valuemin="100" aria-valuemax="240" aria-valuenow="190" aria-valuetext="190%">
-        <span class="studio-scrubber__name">Optical Saturate</span>
-        <span class="studio-scrubber__val">190%</span>
+      <div class="studio-scrubber-control">
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="glassSaturate" data-scrubber-step-dir="-1" aria-label="Decrease Optical Saturate">−</button>
+        <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="glassSaturate" aria-label="Optical Saturate" aria-valuemin="100" aria-valuemax="240" aria-valuenow="190" aria-valuetext="190%">
+          <span class="studio-scrubber__name">Optical Saturate</span>
+          <span class="studio-scrubber__val">190%</span>
+        </div>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="glassSaturate" data-scrubber-step-dir="1" aria-label="Increase Optical Saturate">+</button>
       </div>
     </div>
     <div class="studio-tuner__row">
-      <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="specularAlpha" aria-label="Specular Rim" aria-valuemin="0" aria-valuemax="36" aria-valuenow="18" aria-valuetext="18%">
-        <span class="studio-scrubber__name">Specular Rim</span>
-        <span class="studio-scrubber__val">18%</span>
+      <div class="studio-scrubber-control">
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="specularAlpha" data-scrubber-step-dir="-1" aria-label="Decrease Specular Rim">−</button>
+        <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="specularAlpha" aria-label="Specular Rim" aria-valuemin="0" aria-valuemax="36" aria-valuenow="18" aria-valuetext="18%">
+          <span class="studio-scrubber__name">Specular Rim</span>
+          <span class="studio-scrubber__val">18%</span>
+        </div>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="specularAlpha" data-scrubber-step-dir="1" aria-label="Increase Specular Rim">+</button>
       </div>
     </div>
   </section>
@@ -2319,21 +2346,33 @@
   <section class="studio-tuner__group" aria-label="Physics and Choreography parameters">
     <h3 class="studio-tuner__group-title">Physics &amp; Choreography</h3>
     <div class="studio-tuner__row">
-      <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="springStiffness" aria-label="Spring Stiffness" aria-valuemin="180" aria-valuemax="900" aria-valuenow="340" aria-valuetext="340">
-        <span class="studio-scrubber__name">Spring Stiffness</span>
-        <span class="studio-scrubber__val">340</span>
+      <div class="studio-scrubber-control">
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="springStiffness" data-scrubber-step-dir="-1" aria-label="Decrease Spring Stiffness">−</button>
+        <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="springStiffness" aria-label="Spring Stiffness" aria-valuemin="180" aria-valuemax="900" aria-valuenow="340" aria-valuetext="340">
+          <span class="studio-scrubber__name">Spring Stiffness</span>
+          <span class="studio-scrubber__val">340</span>
+        </div>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="springStiffness" data-scrubber-step-dir="1" aria-label="Increase Spring Stiffness">+</button>
       </div>
     </div>
     <div class="studio-tuner__row">
-      <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="springDamping" aria-label="Damping Ratio" aria-valuemin="0.58" aria-valuemax="1" aria-valuenow="0.76" aria-valuetext="0.76">
-        <span class="studio-scrubber__name">Damping Ratio</span>
-        <span class="studio-scrubber__val">0.76</span>
+      <div class="studio-scrubber-control">
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="springDamping" data-scrubber-step-dir="-1" aria-label="Decrease Damping Ratio">−</button>
+        <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="springDamping" aria-label="Damping Ratio" aria-valuemin="0.58" aria-valuemax="1" aria-valuenow="0.76" aria-valuetext="0.76">
+          <span class="studio-scrubber__name">Damping Ratio</span>
+          <span class="studio-scrubber__val">0.76</span>
+        </div>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="springDamping" data-scrubber-step-dir="1" aria-label="Increase Damping Ratio">+</button>
       </div>
     </div>
     <div class="studio-tuner__row">
-      <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="staggerMs" aria-label="Stagger Step" aria-valuemin="12" aria-valuemax="60" aria-valuenow="32" aria-valuetext="32ms">
-        <span class="studio-scrubber__name">Stagger Step</span>
-        <span class="studio-scrubber__val">32ms</span>
+      <div class="studio-scrubber-control">
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="staggerMs" data-scrubber-step-dir="-1" aria-label="Decrease Stagger Step">−</button>
+        <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="staggerMs" aria-label="Stagger Step" aria-valuemin="12" aria-valuemax="60" aria-valuenow="32" aria-valuetext="32ms">
+          <span class="studio-scrubber__name">Stagger Step</span>
+          <span class="studio-scrubber__val">32ms</span>
+        </div>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="staggerMs" data-scrubber-step-dir="1" aria-label="Increase Stagger Step">+</button>
       </div>
     </div>
   </section>
@@ -2341,21 +2380,33 @@
   <section class="studio-tuner__group" aria-label="Desktop Micro-Interactions parameters">
     <h3 class="studio-tuner__group-title">Desktop Micro-Interactions</h3>
     <div class="studio-tuner__row">
-      <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="spotlightPx" aria-label="Spotlight Radius" aria-valuemin="120" aria-valuemax="420" aria-valuenow="260" aria-valuetext="260px">
-        <span class="studio-scrubber__name">Spotlight Radius</span>
-        <span class="studio-scrubber__val">260px</span>
+      <div class="studio-scrubber-control">
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="spotlightPx" data-scrubber-step-dir="-1" aria-label="Decrease Spotlight Radius">−</button>
+        <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="spotlightPx" aria-label="Spotlight Radius" aria-valuemin="120" aria-valuemax="420" aria-valuenow="260" aria-valuetext="260px">
+          <span class="studio-scrubber__name">Spotlight Radius</span>
+          <span class="studio-scrubber__val">260px</span>
+        </div>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="spotlightPx" data-scrubber-step-dir="1" aria-label="Increase Spotlight Radius">+</button>
       </div>
     </div>
     <div class="studio-tuner__row">
-      <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="spotlightAlpha" aria-label="Spotlight Glow" aria-valuemin="0" aria-valuemax="24" aria-valuenow="12" aria-valuetext="12%">
-        <span class="studio-scrubber__name">Spotlight Glow</span>
-        <span class="studio-scrubber__val">12%</span>
+      <div class="studio-scrubber-control">
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="spotlightAlpha" data-scrubber-step-dir="-1" aria-label="Decrease Spotlight Glow">−</button>
+        <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="spotlightAlpha" aria-label="Spotlight Glow" aria-valuemin="0" aria-valuemax="24" aria-valuenow="12" aria-valuetext="12%">
+          <span class="studio-scrubber__name">Spotlight Glow</span>
+          <span class="studio-scrubber__val">12%</span>
+        </div>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="spotlightAlpha" data-scrubber-step-dir="1" aria-label="Increase Spotlight Glow">+</button>
       </div>
     </div>
     <div class="studio-tuner__row">
-      <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="splitRatio" aria-label="Bento Split Ratio" aria-valuemin="32" aria-valuemax="68" aria-valuenow="58" aria-valuetext="58%">
-        <span class="studio-scrubber__name">Bento Split Ratio</span>
-        <span class="studio-scrubber__val">58%</span>
+      <div class="studio-scrubber-control">
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="splitRatio" data-scrubber-step-dir="-1" aria-label="Decrease Bento Split Ratio">−</button>
+        <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="splitRatio" aria-label="Bento Split Ratio" aria-valuemin="32" aria-valuemax="68" aria-valuenow="58" aria-valuetext="58%">
+          <span class="studio-scrubber__name">Bento Split Ratio</span>
+          <span class="studio-scrubber__val">58%</span>
+        </div>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="splitRatio" data-scrubber-step-dir="1" aria-label="Increase Bento Split Ratio">+</button>
       </div>
     </div>
   </section>
@@ -2881,7 +2932,11 @@
   const bentoRailToggleLabel = document.getElementById('bento-rail-toggle-label');
   const bentoGrid = document.getElementById('bento-grid');
   const bentoSplitRow = document.getElementById('bento-split-row');
+  const bentoSplitColumn = document.getElementById('bento-split-column');
   const bentoSplitHandle = document.getElementById('bento-split-handle');
+  const btnSplitDecrease = document.getElementById('btn-split-decrease');
+  const btnSplitReset = document.getElementById('btn-split-reset');
+  const btnSplitIncrease = document.getElementById('btn-split-increase');
   const telemetryTableCard = document.getElementById('telemetry-table-card');
   const eventStreamCard = document.getElementById('event-stream-card');
   const chunkyControlsCard = document.getElementById('chunky-controls-card');
@@ -2965,6 +3020,7 @@
     const eVis = !eventStreamCard.hidden;
     bentoSplitRow.hidden = !tVis && !eVis;
     bentoSplitRow.classList.toggle('is-single-pane', tVis !== eVis);
+    if (bentoSplitColumn) bentoSplitColumn.hidden = !(tVis && eVis);
     if (bentoSplitHandle) bentoSplitHandle.hidden = !(tVis && eVis);
     blurSplitHandleIfHidden();
   }
@@ -3889,6 +3945,7 @@
 
   // Layer 4 Personal Studio Engine + Interruptible Co-Tuning Drawer + Split Handle + Ctrl+K Command Palette
   let inStudioSync = false;
+  let lastPhysicsSyncTuple = null;
 
   function syncPhysicsMotionFromStudio(snap) {
     if (inStudioSync) return;
@@ -3897,22 +3954,36 @@
       const isPersonal = root.dataset.studioProfile === 'personal-studio';
       const k = isPersonal && snap ? snap.values.springStiffness : 340;
       const z = isPersonal && snap ? snap.values.springDamping : 0.76;
-      const modalSpec = isPersonal && snap
-        ? synthesizeSpringLinearCss(k, z, 36)
-        : baseModalSpec;
-      if (!rmQuery.matches) {
-        root.style.setProperty('--md-bento-motion-modal-duration', `${modalSpec.durationMs}ms`);
-        root.style.setProperty('--md-bento-motion-modal-easing', modalSpec.linearEasing);
-        root.style.setProperty('--md-bento-motion-modal', modalSpec.cssShorthand);
-      } else {
-        root.style.removeProperty('--md-bento-motion-modal-duration');
-        root.style.removeProperty('--md-bento-motion-modal-easing');
-        root.style.removeProperty('--md-bento-motion-modal');
+      const reducedMotion = Boolean(rmQuery.matches);
+      const physicsChanged = !lastPhysicsSyncTuple
+        || lastPhysicsSyncTuple.isPersonal !== isPersonal
+        || lastPhysicsSyncTuple.k !== k
+        || lastPhysicsSyncTuple.z !== z
+        || lastPhysicsSyncTuple.reducedMotion !== reducedMotion;
+
+      if (physicsChanged) {
+        const snapSpring = isPersonal && snap?.synthesizedSpring?.linearEasing
+          ? snap.synthesizedSpring
+          : null;
+        const modalSpec = isPersonal && snap
+          ? (snapSpring || synthesizeSpringLinearCss(k, z, 36))
+          : baseModalSpec;
+        if (!reducedMotion) {
+          root.style.setProperty('--md-bento-motion-modal-duration', `${modalSpec.durationMs}ms`);
+          root.style.setProperty('--md-bento-motion-modal-easing', modalSpec.linearEasing);
+          root.style.setProperty('--md-bento-motion-modal', modalSpec.cssShorthand);
+        } else {
+          root.style.removeProperty('--md-bento-motion-modal-duration');
+          root.style.removeProperty('--md-bento-motion-modal-easing');
+          root.style.removeProperty('--md-bento-motion-modal');
+        }
+        heroMorpher.configure({ stiffness: k, damping: z });
+        if (heroMorphCaption) {
+          heroMorphCaption.textContent = `28px outer / 16px concentric inner well · M3E spring k=${k}, ζ=${Number(z).toFixed(2)} (~${modalSpec.durationMs}ms)`;
+        }
+        lastPhysicsSyncTuple = { isPersonal, k, z, reducedMotion };
       }
-      heroMorpher.configure({ stiffness: k, damping: z });
-      if (heroMorphCaption) {
-        heroMorphCaption.textContent = `28px outer / 16px concentric inner well · M3E spring k=${k}, ζ=${Number(z).toFixed(2)} (~${modalSpec.durationMs}ms)`;
-      }
+
       if (bentoSplitHandle) {
         const ratioVal = isPersonal && snap ? snap.values.splitRatio : 58;
         bentoSplitHandle.setAttribute('aria-valuenow', String(ratioVal));
@@ -4139,6 +4210,29 @@
   };
   bentoSplitHandle?.addEventListener('pointerup', endSplitDrag);
   bentoSplitHandle?.addEventListener('pointercancel', endSplitDrag);
+  function applySplitRatioImmediate(next) {
+    const clamped = Math.max(32, Math.min(68, Math.round(next)));
+    splitResetActive = false;
+    splitSpring.stop();
+    curSplitVal = clamped;
+    getTunerApi()?.setParam?.('splitRatio', clamped, { source: 'human' });
+    root.style.setProperty('--md-studio-split-ratio', `${clamped}%`);
+    bentoSplitHandle?.setAttribute('aria-valuenow', String(clamped));
+    bentoSplitHandle?.setAttribute('aria-valuetext', `${clamped}%`);
+  }
+
+  btnSplitDecrease?.addEventListener('click', () => {
+    const cur = Number(bentoSplitHandle?.getAttribute('aria-valuenow') || curSplitVal || 58);
+    applySplitRatioImmediate(cur - 2);
+  });
+  btnSplitIncrease?.addEventListener('click', () => {
+    const cur = Number(bentoSplitHandle?.getAttribute('aria-valuenow') || curSplitVal || 58);
+    applySplitRatioImmediate(cur + 2);
+  });
+  btnSplitReset?.addEventListener('click', () => {
+    resetSplitWithSpring();
+  });
+
   bentoSplitHandle?.addEventListener('dblclick', (e) => {
     e.preventDefault();
     resetSplitWithSpring();

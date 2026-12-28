@@ -151,6 +151,9 @@ function stepAnalyticalSpring(value, velocity, target, damping, stiffness, dt) {
   return [safeTarget + x, v];
 }
 
+const MAX_SPRING_SYNTH_CACHE = 64;
+const springSynthCache = new Map();
+
 /**
  * Synthesize a CSS `linear()` easing curve and settling duration from spring parameters
  * using the exact closed-form analytical harmonic oscillator.
@@ -168,6 +171,15 @@ export function synthesizeSpringLinearCss(
   const safeK = isPositiveFinite(stiffness) ? stiffness : DEFAULT_STIFFNESS;
   const safeZ = isPositiveFinite(damping) ? damping : DEFAULT_DAMPING;
   const safeSamples = Number.isInteger(samples) && samples >= 8 ? Math.min(240, samples) : 36;
+
+  const cacheKey = `${safeK}|${safeZ}|${safeSamples}`;
+  const cached = springSynthCache.get(cacheKey);
+  if (cached) {
+    // Refresh recency for bounded LRU eviction and return a clone to prevent mutation.
+    springSynthCache.delete(cacheKey);
+    springSynthCache.set(cacheKey, cached);
+    return { ...cached };
+  }
 
   const scanStep = 0.0005;
   const maxScanSec = 4.0;
@@ -207,12 +219,22 @@ export function synthesizeSpringLinearCss(
   const cssShorthand = `${durationMs}ms ${linearEasing}`;
   const overshootPct = safeZ >= 1 ? 0 : Number(((peak - 1) * 100).toFixed(2));
 
-  return {
+  const result = Object.freeze({
     durationMs,
     linearEasing,
     cssShorthand,
     peakOvershoot: Object.is(overshootPct, -0) ? 0 : overshootPct,
-  };
+  });
+
+  if (springSynthCache.size >= MAX_SPRING_SYNTH_CACHE) {
+    const oldestKey = springSynthCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      springSynthCache.delete(oldestKey);
+    }
+  }
+  springSynthCache.set(cacheKey, result);
+
+  return { ...result };
 }
 
 export function createSpringAnimator({
