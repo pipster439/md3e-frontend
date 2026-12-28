@@ -5302,6 +5302,7 @@
   }
 
   // Dual Wavy Progress Controller (SVG Linear + HiDPI Canvas Linear + SVG Circular Wavy)
+  const wavyLab = document.getElementById('wavy-lab');
   const wavySlider = document.getElementById('wavy-progress-slider');
   const svgWavyHost = document.getElementById('svg-wavy-host');
   const svgWavyActive = document.getElementById('svg-wavy-active');
@@ -5320,6 +5321,44 @@
     let wavyRaf = null;
     let lastWavyTs = null;
     const rmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const canvasCtx = canvasWavyEl.getContext('2d');
+    const cssH = 16;
+    let cachedDpr = window.devicePixelRatio || 1;
+    let cachedCssW = 320;
+    let cachedPrimaryCol = '';
+    let cachedTrackCol = '';
+    let lastAmpAttr = null;
+    let lastAmpReadout = null;
+    let lastRingPct = null;
+    let isWavyVisible = !('IntersectionObserver' in window) || !wavyLab;
+
+    const syncCanvasMetrics = () => {
+      cachedDpr = window.devicePixelRatio || 1;
+      const measuredW = canvasWavyEl.clientWidth || canvasWavyHost?.clientWidth || cachedCssW || 320;
+      cachedCssW = Math.max(120, measuredW);
+      const targetW = Math.round(cachedCssW * cachedDpr);
+      const targetH = Math.round(cssH * cachedDpr);
+      if (canvasWavyEl.width !== targetW || canvasWavyEl.height !== targetH) {
+        canvasWavyEl.width = targetW;
+        canvasWavyEl.height = targetH;
+      }
+    };
+
+    const syncWavyThemeColors = () => {
+      const cs = getComputedStyle(canvasWavyEl);
+      cachedPrimaryCol = cs.getPropertyValue('--md-sys-color-primary').trim();
+      cachedTrackCol = cs.getPropertyValue('--md-sys-color-secondary-container').trim();
+    };
+
+    const stopWavyLoop = () => {
+      if (wavyRaf !== null) {
+        cancelAnimationFrame(wavyRaf);
+        wavyRaf = null;
+      }
+      lastWavyTs = null;
+    };
+
+    const canRunWavy = () => !document.hidden && isWavyVisible && !rmQuery.matches;
 
     const targetFactor = (pct) => {
       if (pct <= 2 || pct >= 100) return 0;
@@ -5367,24 +5406,20 @@
       svgWavyActive.setAttribute('d', makeWavePath(4, activeEnd, 8, amp, 40, wavePhase));
       const trackStart = Math.min(316, activeEnd + 6);
       svgWavyTrack.setAttribute('d', trackStart < 316 ? `M${trackStart.toFixed(2)} 8 L316 8` : '');
-      svgWavyHost.dataset.waveAmplitude = amp.toFixed(2);
 
       if (svgWavyRingActive) {
         svgWavyRingActive.setAttribute('d', makeCircularWavePath(26, 26, 19, wavyPct / 100, amp, wavePhase));
-        svgWavyRing?.setAttribute('aria-valuenow', String(wavyPct));
+        if (lastRingPct !== wavyPct) {
+          svgWavyRing?.setAttribute('aria-valuenow', String(wavyPct));
+          lastRingPct = wavyPct;
+        }
       }
 
-      const dpr = window.devicePixelRatio || 1;
-      const cssW = Math.max(120, canvasWavyEl.clientWidth || 320);
-      const cssH = 16;
-      if (canvasWavyEl.width !== Math.round(cssW * dpr) || canvasWavyEl.height !== Math.round(cssH * dpr)) {
-        canvasWavyEl.width = Math.round(cssW * dpr);
-        canvasWavyEl.height = Math.round(cssH * dpr);
-      }
-      const ctx = canvasWavyEl.getContext('2d');
-      const cs = getComputedStyle(canvasWavyEl);
-      const primaryCol = cs.getPropertyValue('--md-sys-color-primary').trim();
-      const trackCol = cs.getPropertyValue('--md-sys-color-secondary-container').trim();
+      const dpr = cachedDpr;
+      const cssW = cachedCssW;
+      const ctx = canvasCtx;
+      const primaryCol = cachedPrimaryCol;
+      const trackCol = cachedTrackCol;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssW, cssH);
       const pad = 4;
@@ -5415,12 +5450,21 @@
       ctx.arc(cssW - pad, midY, 2, 0, Math.PI * 2);
       ctx.fill();
 
-      canvasWavyHost.dataset.waveAmplitude = amp.toFixed(2);
-      canvasAmpEl.textContent = `amp: ${amp.toFixed(1)}px`;
+      const ampAttr = amp.toFixed(2);
+      if (ampAttr !== lastAmpAttr) {
+        svgWavyHost.dataset.waveAmplitude = ampAttr;
+        canvasWavyHost.dataset.waveAmplitude = ampAttr;
+        lastAmpAttr = ampAttr;
+      }
+      const ampReadout = `amp: ${amp.toFixed(1)}px`;
+      if (ampReadout !== lastAmpReadout) {
+        canvasAmpEl.textContent = ampReadout;
+        lastAmpReadout = ampReadout;
+      }
     };
 
     const tickWavy = (ts) => {
-      if (document.hidden) {
+      if (document.hidden || !isWavyVisible) {
         wavyRaf = null;
         lastWavyTs = null;
         return;
@@ -5432,7 +5476,7 @@
       if (hasTs) lastWavyTs = ts;
       drawWavy(dt);
       const settledFlat = waveAmpScale <= 0.005 && targetFactor(wavyPct) === 0;
-      if (!rmQuery.matches && !settledFlat) {
+      if (!rmQuery.matches && !settledFlat && isWavyVisible && !document.hidden) {
         wavePhase = (wavePhase + dt * 8.4) % (Math.PI * 2);
         wavyRaf = requestAnimationFrame(tickWavy);
       } else {
@@ -5449,10 +5493,14 @@
       }
       svgWavyHost.setAttribute('aria-valuenow', String(wavyPct));
       canvasWavyHost.setAttribute('aria-valuenow', String(wavyPct));
+      if (svgWavyRing) {
+        svgWavyRing.setAttribute('aria-valuenow', String(wavyPct));
+        lastRingPct = wavyPct;
+      }
       wavyStatusEl.textContent = wavyPct >= 100
         ? '100% (auto-straightened: amp -> 0px)'
         : `${wavyPct}% (wavy amplitude active)`;
-      if (!wavyRaf && !document.hidden) tickWavy();
+      if (!wavyRaf && canRunWavy()) tickWavy();
       else drawWavy(1 / 60);
     };
 
@@ -5465,24 +5513,52 @@
     document.getElementById('btn-wavy-68')?.addEventListener('click', () => setWavyPct(68));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
-        if (wavyRaf !== null) {
-          cancelAnimationFrame(wavyRaf);
-          wavyRaf = null;
-        }
-        lastWavyTs = null;
-      } else if (!wavyRaf) {
+        stopWavyLoop();
+      } else if (!wavyRaf && canRunWavy()) {
         tickWavy();
       }
     });
+    if ('IntersectionObserver' in window && wavyLab) {
+      new IntersectionObserver((entries) => {
+        const entry = entries[entries.length - 1];
+        if (!entry) return;
+        isWavyVisible = Boolean(entry.isIntersecting);
+        if (isWavyVisible) {
+          syncCanvasMetrics();
+          if (!wavyRaf && canRunWavy()) tickWavy();
+          else drawWavy(1 / 60);
+        } else {
+          stopWavyLoop();
+        }
+      }).observe(wavyLab);
+    }
+    if ('ResizeObserver' in window && canvasWavyHost) {
+      new ResizeObserver(() => {
+        syncCanvasMetrics();
+        if (!wavyRaf) drawWavy(1 / 60);
+      }).observe(canvasWavyHost);
+    }
     if ('MutationObserver' in window) {
       new MutationObserver(() => {
+        syncWavyThemeColors();
         if (!wavyRaf) drawWavy(1 / 60);
       }).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-seed', 'data-color-variant', 'data-contrast', 'style'] });
     }
+    rmQuery.addEventListener('change', () => {
+      if (rmQuery.matches) {
+        stopWavyLoop();
+        drawWavy(1 / 60);
+      } else if (!wavyRaf && canRunWavy()) {
+        tickWavy();
+      }
+    });
     window.addEventListener('resize', () => {
+      syncCanvasMetrics();
       if (!wavyRaf) drawWavy(1 / 60);
     });
-    if (!document.hidden) tickWavy();
+    syncCanvasMetrics();
+    syncWavyThemeColors();
+    if (canRunWavy()) tickWavy();
     else drawWavy(1 / 60);
   }
 

@@ -274,7 +274,8 @@
   .md3e-select__trigger,
   .md3e-select__listbox,
   .md3e-select__option,
-  .md3e-select__check {
+  .md3e-select__check,
+  .md3e-base-select::picker-icon {
     transition: none;
   }
 }

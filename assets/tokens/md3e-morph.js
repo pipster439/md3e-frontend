@@ -962,6 +962,23 @@ export function morphToSvgPath(startShape, endShape, progress, options) {
   return new Morph(startShape, endShape).toSvgPath(progress, options);
 }
 
+const NEAR_SETTLED_EPSILON = 0.01;
+const MORPH_PAIR_CACHE = new WeakMap();
+
+function getCachedMorph(startPoly, endPoly) {
+  let inner = MORPH_PAIR_CACHE.get(startPoly);
+  if (inner) {
+    const cached = inner.get(endPoly);
+    if (cached) return cached;
+  } else {
+    inner = new WeakMap();
+    MORPH_PAIR_CACHE.set(startPoly, inner);
+  }
+  const morph = new Morph(startPoly, endPoly);
+  inner.set(endPoly, morph);
+  return morph;
+}
+
 /**
  * Interactive SVG `<path>` morph controller driven by `md3e-spring.js` + `requestAnimationFrame`.
  */
@@ -984,8 +1001,10 @@ export function createShapeMorpher(
 
   let currentProgress = 0;
   let startPoly = buildShape(initialShape);
+  let canonicalStartPoly = startPoly;
+  let startIsFrozen = false;
   let targetPoly = startPoly;
-  let activeMorph = new Morph(startPoly, targetPoly);
+  let activeMorph = getCachedMorph(startPoly, targetPoly);
 
   const preset = resolveSpringPreset(
     spring.replace(/-(?:spatial|effects)$/, ''),
@@ -1032,8 +1051,10 @@ export function createShapeMorpher(
 
     if (snapNow) {
       startPoly = nextPoly;
+      canonicalStartPoly = nextPoly;
+      startIsFrozen = false;
       targetPoly = nextPoly;
-      activeMorph = new Morph(startPoly, targetPoly);
+      activeMorph = getCachedMorph(startPoly, targetPoly);
       animator.snap(1);
       return;
     }
@@ -1050,16 +1071,36 @@ export function createShapeMorpher(
       return;
     }
 
-    // Mid-flight retargeting: freeze current interpolated polygon cleanly as new start!
-    const frozenPoly = currentProgress <= 0.001
-      ? startPoly
-      : currentProgress >= 0.999
-        ? targetPoly
-        : activeMorph.toPolygon(currentProgress);
+    // Mid-flight retargeting: anchor near-settled transitions to canonical shapes
+    // and cap consecutive frozen snapshots so cubic counts never compound.
+    let nextStartPoly;
+    let nextCanonicalStartPoly;
+    let nextStartIsFrozen = false;
+
+    if (currentProgress <= NEAR_SETTLED_EPSILON) {
+      nextStartPoly = canonicalStartPoly;
+      nextCanonicalStartPoly = canonicalStartPoly;
+    } else if (currentProgress >= 1 - NEAR_SETTLED_EPSILON) {
+      nextStartPoly = targetPoly;
+      nextCanonicalStartPoly = targetPoly;
+    } else if (startIsFrozen) {
+      const anchoredPoly = currentProgress < 0.5 ? canonicalStartPoly : targetPoly;
+      nextStartPoly = anchoredPoly;
+      nextCanonicalStartPoly = anchoredPoly;
+    } else {
+      nextStartPoly = activeMorph.toPolygon(currentProgress);
+      nextCanonicalStartPoly = currentProgress < 0.5 ? canonicalStartPoly : targetPoly;
+      nextStartIsFrozen = true;
+    }
+
     const preservedVel = velocity ?? (animator.velocity * 0.35);
-    startPoly = frozenPoly;
+    startPoly = nextStartPoly;
+    canonicalStartPoly = nextCanonicalStartPoly;
+    startIsFrozen = nextStartIsFrozen;
     targetPoly = nextPoly;
-    activeMorph = new Morph(startPoly, targetPoly);
+    activeMorph = startIsFrozen
+      ? new Morph(startPoly, targetPoly)
+      : getCachedMorph(startPoly, targetPoly);
     animator.snap(0);
     animator.setTarget(1, preservedVel);
   }

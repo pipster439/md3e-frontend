@@ -254,6 +254,13 @@
   animation: md3e-loader-morph-7 var(--md-comp-loading-indicator-morph-cycle-duration, 4550ms) var(--md-comp-loading-indicator-morph-easing) infinite;
 }
 
+.md3e-loading-indicator.is-paused .md3e-loading-indicator__svg,
+.md3e-loading-indicator.is-paused .md3e-loading-indicator__path,
+[data-animations-paused="true"] .md3e-loading-indicator__svg,
+[data-animations-paused="true"] .md3e-loading-indicator__path {
+  animation-play-state: paused;
+}
+
 @keyframes md3e-loader-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
@@ -295,13 +302,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .md3e-loading-indicator__svg {
-    animation: md3e-loader-reduced-pulse var(--md-comp-loading-indicator-reduced-pulse-duration, 1500ms) var(--md-sys-motion-easing-linear, linear) infinite;
+    animation: none;
+    opacity: 1;
   }
   .md3e-loading-indicator__path {
     animation: none;
-  }
-  @keyframes md3e-loader-reduced-pulse {
-    0%, 100% { opacity: 0.45; }
-    50% { opacity: 1; }
   }
 }
