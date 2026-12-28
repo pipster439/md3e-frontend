@@ -4632,6 +4632,18 @@ console.log(JSON.stringify(out));
         self.assertIn("@theme {", theme_css)
         self.assertIn("@theme inline {", tw_doc)
 
+        # Static min-width M3E window size class breakpoints (not upper-bound token values)
+        expected_breakpoints = (
+            ("md-compact", "0px"),
+            ("md-medium", "600px"),
+            ("md-expanded", "840px"),
+            ("md-large", "1200px"),
+            ("md-xlarge", "1600px"),
+        )
+        for key, min_width in expected_breakpoints:
+            self.assertIn(f"--breakpoint-{key}: {min_width};", theme_css)
+            self.assertIn(f"'{key}': '{min_width}',", config_js)
+
         # 100% coverage of all --md-sys-* tokens across tokens, motion, shapes
         expected_tokens: set[str] = set()
         for rel in ("assets/tokens/md3e-tokens.css", "assets/tokens/md3e-motion.css", "assets/tokens/md3e-shapes.css"):

@@ -364,10 +364,10 @@ module.exports = {
         'md-emphasized-accelerate': 'var(--md-sys-motion-easing-emphasized-accelerate)',
       },
       screens: {
-        'md-compact': '600px',
-        'md-medium': '840px',
-        'md-expanded': '1200px',
-        'md-large': '1600px',
+        'md-compact': '0px',
+        'md-medium': '600px',
+        'md-expanded': '840px',
+        'md-large': '1200px',
         'md-xlarge': '1600px',
       },
       mdMotion: {

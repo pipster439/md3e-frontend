@@ -316,10 +316,10 @@
 
 /* Static @theme block required for @media breakpoint queries in Tailwind v4 */
 @theme {
-  --breakpoint-md-compact: 600px;
-  --breakpoint-md-medium: 840px;
-  --breakpoint-md-expanded: 1200px;
-  --breakpoint-md-large: 1600px;
+  --breakpoint-md-compact: 0px;
+  --breakpoint-md-medium: 600px;
+  --breakpoint-md-expanded: 840px;
+  --breakpoint-md-large: 1200px;
   --breakpoint-md-xlarge: 1600px;
 }
 

@@ -111,12 +111,16 @@ STATE_OPACITY_MAP = {
     "--md-sys-state-disabled-content-opacity": "md-disabled-content",
 }
 
+# M3E window size classes: --md-sys-breakpoint-* tokens store upper bounds for
+# compact..large (600px, 840px, 1200px, 1600px) and the >=1600px threshold for
+# extra-large, whereas Tailwind @theme --breakpoint-* and v3 screens are
+# min-width queries (0px, 600px, 840px, 1200px, 1600px).
 BREAKPOINT_KEY_MAP = (
-    ("--md-sys-breakpoint-compact", "md-compact"),
-    ("--md-sys-breakpoint-medium", "md-medium"),
-    ("--md-sys-breakpoint-expanded", "md-expanded"),
-    ("--md-sys-breakpoint-large", "md-large"),
-    ("--md-sys-breakpoint-extra-large", "md-xlarge"),
+    ("--md-sys-breakpoint-compact", "md-compact", "0px"),
+    ("--md-sys-breakpoint-medium", "md-medium", "600px"),
+    ("--md-sys-breakpoint-expanded", "md-expanded", "840px"),
+    ("--md-sys-breakpoint-large", "md-large", "1200px"),
+    ("--md-sys-breakpoint-extra-large", "md-xlarge", "1600px"),
 )
 
 
@@ -219,9 +223,9 @@ def extract_sections(ordered: list[str], values: dict[str, str]) -> dict[str, ob
     ]
 
     breakpoints: list[tuple[str, str, str]] = []
-    for tok, key in BREAKPOINT_KEY_MAP:
+    for tok, key, min_width in BREAKPOINT_KEY_MAP:
         if tok in token_set:
-            breakpoints.append((key, tok, values[tok]))
+            breakpoints.append((key, tok, min_width))
 
     return {
         "colors": colors,
