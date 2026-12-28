@@ -2801,6 +2801,189 @@ console.log(JSON.stringify({ postStopCalls, pressedAfterKeyboardClick, remaining
                     continue
                 self.assertTrue((ROOT_DIR / ref_path).exists(), f"{doc_name} references missing path: {ref_path}")
 
+    def test_line_index_matches_prefix_newline_count(self) -> None:
+        samples = [
+            "",
+            "single line",
+            "line1\nline2\nline3",
+            "line1\nline2\nline3\n",
+            "crlf1\r\ncrlf2\r\n\r\nend",
+            "\n\n\n",
+        ]
+        for text in samples:
+            idx = audit_md3e.LineIndex(text)
+            self.assertEqual(idx.line_count, text.count("\n") + 1)
+            for offset in range(len(text) + 1):
+                expected_zero = text[:offset].count("\n")
+                self.assertEqual(
+                    idx.zero_based_line(offset),
+                    expected_zero,
+                    f"zero_based_line mismatch for text={text!r} offset={offset}",
+                )
+                self.assertEqual(
+                    idx.line_number(offset),
+                    expected_zero + 1,
+                    f"line_number mismatch for text={text!r} offset={offset}",
+                )
+
+    def test_single_pass_css_parser_edge_cases_and_brace_parity(self) -> None:
+        css = (
+            "/* comment with { and } */\n"
+            ".card {\n"
+            "  --custom-ignore: 1px solid red;\n"
+            "  --md-sys-color-primary: #6750a4;\n"
+            "  content: \"escaped \\\" { } ; \\\"\\nstill-string\";\n"
+            "  background-image: url('single \\' { } ; \\'');\n"
+            "  color: var(--md-sys-color-on-surface);\n"
+            "  &:hover {\n"
+            "    opacity: 0.9;\n"
+            "  }\n"
+            "}\n"
+        )
+        parsed = audit_md3e.parse_css(css, base_line=10)
+        self.assertEqual(parsed.brace_errors, ())
+        self.assertEqual(audit_md3e.parse_css_rules(css, base_line=10), list(parsed.rules))
+
+        by_sel = {r.selector: r for r in parsed.rules}
+        self.assertIn(".card", by_sel)
+        self.assertIn("&:hover", by_sel)
+        card = by_sel[".card"]
+        self.assertEqual(card.start_line, 11)
+        self.assertIn("--md-sys-color-primary", card.custom_color_vars)
+        self.assertNotIn("--custom-ignore", card.custom_color_vars)
+        card_props = {p: ln for p, _, ln, _ in card.declarations}
+        self.assertEqual(card_props["color"], 16)
+        hover = by_sel["&:hover"]
+        self.assertEqual(hover.start_line, 17)
+        self.assertEqual(hover.declarations[0][0], "opacity")
+        self.assertEqual(hover.declarations[0][2], 18)
+
+        # Unclosed string containing braces must not trigger false MD3E028 errors
+        unclosed_str_css = '.a { content: "unclosed { } ; }'
+        unclosed_str_parsed = audit_md3e.parse_css(unclosed_str_css, base_line=1)
+        self.assertEqual(len(unclosed_str_parsed.brace_errors), 1)
+        self.assertEqual(unclosed_str_parsed.brace_errors[0].kind, "unclosed")
+
+        # Stray closing brace and unclosed block must emit MD3E028 with exact lines
+        broken_css = ".ok {\n  color: var(--md-sys-color-primary);\n}\n}\n.open {\n  color: var(--md-sys-color-primary);\n"
+        findings = audit_md3e.Checker(pathlib.Path("broken.css"), is_snippet=True).run(broken_css)
+        brace_findings = [f for f in findings if f.code == "MD3E028"]
+        self.assertEqual(len(brace_findings), 2)
+        self.assertEqual(brace_findings[0].line, 4)
+        self.assertIn("Unexpected closing CSS brace", brace_findings[0].message)
+        self.assertEqual(brace_findings[1].line, 5)
+        self.assertIn("Unclosed CSS block", brace_findings[1].message)
+
+    def test_css_parse_cache_deduplication_and_isolation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="md3e-cache-test-") as tmp:
+            root = pathlib.Path(tmp)
+            shared_css = root / "md3e-shared.css"
+            shared_css.write_text(
+                "dialog:modal { overscroll-behavior: contain; }\n",
+                encoding="utf-8",
+            )
+            html_template = (
+                "<!doctype html>\n<html lang=\"en\"><head>\n"
+                "<link rel=\"stylesheet\" href=\"md3e-shared.css\">\n"
+                "<style>\n.btn { color: var(--md-sys-color-primary); }\n</style>\n"
+                "</head><body>\n"
+                "<dialog aria-label=\"Info\"><button type=\"button\">Close</button></dialog>\n"
+                "</body></html>\n"
+            )
+            (root / "page1.html").write_text(html_template, encoding="utf-8")
+            (root / "page2.html").write_text(html_template, encoding="utf-8")
+
+            audit_md3e._LINKED_CSS_CACHE.clear()
+            orig_parse_css = audit_md3e.parse_css
+            parse_calls: list[tuple[str, int]] = []
+
+            def counting_parse_css(css_text: str, base_line: int = 1):
+                parse_calls.append((css_text, base_line))
+                return orig_parse_css(css_text, base_line=base_line)
+
+            audit_md3e.parse_css = counting_parse_css
+            try:
+                reports, scanned = audit_md3e.audit([str(root)], [], mode="strict")
+            finally:
+                audit_md3e.parse_css = orig_parse_css
+
+            self.assertEqual(scanned, 3)
+            self.assertEqual(reports, [])
+            # 1 parse for md3e-shared.css (shared across direct CSS scan + page1 + page2)
+            # + 1 parse per inline <style> block (page1 + page2), NOT 2 per inline block
+            shared_calls = [c for c in parse_calls if "dialog:modal" in c[0]]
+            inline_calls = [c for c in parse_calls if ".btn" in c[0]]
+            self.assertEqual(len(shared_calls), 1, f"Expected shared CSS to parse once, got {len(shared_calls)}")
+            self.assertEqual(len(inline_calls), 2, f"Expected each inline style block to parse once, got {len(inline_calls)}")
+
+            # Verify cache isolation: mutating cloned RuleBlocks must not affect cached entry
+            cached = audit_md3e._parse_css_file_cached(shared_css.resolve())
+            self.assertIsNotNone(cached)
+            first_clone = audit_md3e._clone_rule_blocks(cached.rules)
+            first_clone[0].declarations.append(("color", "red", 1, "color: red"))
+            first_clone[0].selector = ".mutated"
+            second_clone = audit_md3e._clone_rule_blocks(cached.rules)
+            self.assertEqual(second_clone[0].selector, "dialog:modal")
+            self.assertEqual(len(second_clone[0].declarations), 1)
+
+    def test_linked_css_path_containment_blocks_traversal_absolute_and_symlinks(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="md3e-containment-test-") as tmp:
+            root = pathlib.Path(tmp)
+            outside = root / "outside"
+            outside.mkdir()
+            canary = outside / "md3e-canary.css"
+            canary.write_text("dialog:modal { overscroll-behavior: contain; }\n", encoding="utf-8")
+
+            scan_root = root / "scan"
+            sub = scan_root / "pages"
+            sub.mkdir(parents=True)
+            in_root_components = scan_root / "components"
+            in_root_components.mkdir()
+            (in_root_components / "md3e-local.css").write_text(
+                "dialog:modal { overscroll-behavior: contain; }\n",
+                encoding="utf-8",
+            )
+            symlink_css = sub / "md3e-symlink.css"
+            symlink_css.symlink_to(canary)
+
+            def make_doc(href: str) -> str:
+                return (
+                    "<!doctype html>\n<html lang=\"en\"><head>\n"
+                    f"<link rel=\"stylesheet\" href=\"{href}\">\n"
+                    "</head><body>\n"
+                    "<dialog id=\"d\" aria-label=\"Confirm\"><button type=\"button\">OK</button></dialog>\n"
+                    "</body></html>\n"
+                )
+
+            for name, href in (
+                ("baseline.html", "../../outside/md3e-nonexistent.css"),
+                ("rel_traversal.html", "../../outside/md3e-canary.css"),
+                ("abs_path.html", str(canary)),
+                ("symlink_escape.html", "md3e-symlink.css"),
+            ):
+                p = sub / name
+                p.write_text(make_doc(href), encoding="utf-8")
+                reports, _ = audit_md3e.audit([str(p)], [], mode="strict")
+                codes = [f.code for rep in reports for f in rep.findings]
+                self.assertIn("MD3E029", codes, f"{name} must not read out-of-root CSS ({href})")
+
+            # Scanning scan_root as a directory allows in-root sibling ../components/md3e-local.css
+            valid_page = sub / "valid.html"
+            valid_page.write_text(make_doc("../components/md3e-local.css"), encoding="utf-8")
+            dir_reports, _ = audit_md3e.audit([str(scan_root)], [], mode="strict")
+            valid_codes = [
+                f.code
+                for rep in dir_reports
+                if rep.path.endswith("valid.html")
+                for f in rep.findings
+            ]
+            self.assertNotIn("MD3E029", valid_codes, "In-root sibling stylesheet should be loaded")
+
+            # Single-file audit of shipped minimal.html still resolves shipped components fallback
+            min_reports, min_scanned = audit_md3e.audit([str(MINIMAL_HTML)], [], mode="strict")
+            self.assertEqual(min_scanned, 1)
+            self.assertEqual(min_reports, [])
+
     def test_offline_visual_rendering_and_parity(self) -> None:
         try:
             import verify_visual  # noqa: E402

@@ -74,6 +74,7 @@ Finding codes
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import pathlib
 import re
@@ -575,8 +576,10 @@ EXEMPT_ATTR_OR_CLASS_RE = re.compile(
 )
 
 
-def find_exempt_line_set(markup_clean: str) -> set[int]:
+def find_exempt_line_set(markup_clean: str, line_index: LineIndex | None = None) -> set[int]:
     """Return 1-based line numbers inside explicit data-view / analytical subtrees."""
+    if line_index is None:
+        line_index = LineIndex(markup_clean)
     exempt_lines: set[int] = set()
     # Mark explicit analytical <svg> blocks directly from opening tag to closing </svg>
     for svg_m in re.finditer(r"<svg\b([^>]*)>([\s\S]*?)</svg>", markup_clean, re.IGNORECASE):
@@ -589,8 +592,8 @@ def find_exempt_line_set(markup_clean: str) -> set[int]:
             )
         )
         if is_chart_svg:
-            start_ln = markup_clean[:svg_m.start()].count("\n") + 1
-            end_ln = markup_clean[:svg_m.end()].count("\n") + 1
+            start_ln = line_index.line_number(svg_m.start())
+            end_ln = line_index.line_number(svg_m.end())
             exempt_lines.update(range(start_ln, end_ln + 1))
 
     tag_re = re.compile(rf"<(/?)([a-zA-Z][a-zA-Z0-9:-]*)\b({TAG_ATTRS_PAT})(/?)>")
@@ -600,8 +603,8 @@ def find_exempt_line_set(markup_clean: str) -> set[int]:
         tag = m.group(2).lower()
         attrs = m.group(3)
         self_closing = bool(m.group(4)) or tag in VOID_HTML_TAGS
-        ln = markup_clean[:m.start()].count("\n") + 1
-        end_ln = markup_clean[:m.end()].count("\n") + 1
+        ln = line_index.line_number(m.start())
+        end_ln = line_index.line_number(m.end())
         if not is_close:
             is_exempt = bool(
                 tag in ("canvas", "table")
@@ -622,13 +625,106 @@ def find_exempt_line_set(markup_clean: str) -> set[int]:
                     break
     for _, open_ln, is_exempt in stack:
         if is_exempt:
-            exempt_lines.update(range(open_ln, markup_clean.count("\n") + 2))
+            exempt_lines.update(range(open_ln, line_index.line_count + 1))
     return exempt_lines
 
 
 # ===========================================================================
 # Parsing helpers
 # ===========================================================================
+
+CSS_COMMENT_RE = re.compile(r"/\*[\s\S]*?\*/")
+WHITESPACE_COLLAPSE_RE = re.compile(r"\s+")
+IMPORTANT_SUFFIX_RE = re.compile(r"\s*!important\s*$", re.IGNORECASE)
+MEDIA_REDUCED_MOTION_RE = re.compile(r"prefers-reduced-motion\s*:\s*reduce", re.IGNORECASE)
+MEDIA_FORCED_COLORS_RE = re.compile(r"forced-colors\s*:\s*active", re.IGNORECASE)
+MEDIA_REDUCED_TRANSPARENCY_RE = re.compile(r"prefers-reduced-transparency\s*:\s*reduce", re.IGNORECASE)
+MEDIA_PREFERS_CONTRAST_RE = re.compile(r"prefers-contrast\s*:\s*more", re.IGNORECASE)
+CSS_TOKEN_RE = re.compile(
+    r'"(?:\\[\s\S]|[^"\\])*(?:"|\\?\Z)|\'(?:\\[\s\S]|[^\'\\])*(?:\'|\\?\Z)|[{}]|;'
+)
+
+
+class LineIndex:
+    """Precomputed newline offset index for O(log N) line-number lookups."""
+
+    __slots__ = ("_line_starts",)
+
+    def __init__(self, text: str) -> None:
+        starts = [0]
+        pos = text.find("\n")
+        while pos != -1:
+            starts.append(pos + 1)
+            pos = text.find("\n", pos + 1)
+        self._line_starts = starts
+
+    @property
+    def line_count(self) -> int:
+        return len(self._line_starts)
+
+    def line_number(self, offset: int) -> int:
+        """Return 1-based line number matching text[:offset].count('\\n') + 1."""
+        return bisect.bisect_right(self._line_starts, offset)
+
+    def zero_based_line(self, offset: int) -> int:
+        """Return 0-based line index matching text[:offset].count('\\n')."""
+        return bisect.bisect_right(self._line_starts, offset) - 1
+
+
+@dataclass(frozen=True)
+class BraceError:
+    kind: str  # "unexpected_close" or "unclosed"
+    line: int
+    header: str
+
+
+@dataclass(frozen=True)
+class ParsedCSS:
+    cleaned_css: str
+    rules: tuple[RuleBlock, ...]
+    brace_errors: tuple[BraceError, ...]
+
+
+_LINKED_CSS_CACHE: dict[tuple[str, int, int], ParsedCSS] = {}
+
+
+def _clone_rule_blocks(rules: tuple[RuleBlock, ...] | list[RuleBlock]) -> list[RuleBlock]:
+    """Return fresh RuleBlock copies so callers cannot mutate cached entries."""
+    return [
+        RuleBlock(
+            r.selector,
+            r.start_line,
+            r.in_reduced_motion,
+            list(r.declarations),
+            r.in_forced_colors,
+            dict(r.custom_color_vars),
+            r.in_reduced_transparency,
+            r.in_prefers_contrast,
+        )
+        for r in rules
+    ]
+
+
+def _parse_css_file_cached(
+    resolved_path: pathlib.Path,
+    *,
+    text: str | None = None,
+    stat_result: object | None = None,
+) -> ParsedCSS | None:
+    """Parse a local CSS file once per (resolved_path, mtime_ns, size)."""
+    try:
+        st = stat_result if stat_result is not None else resolved_path.stat()
+        cache_key = (str(resolved_path), st.st_mtime_ns, st.st_size)  # type: ignore[attr-defined]
+        cached = _LINKED_CSS_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+        css_text = text if text is not None else resolved_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    parsed = parse_css(css_text, base_line=1)
+    _LINKED_CSS_CACHE[cache_key] = parsed
+    return parsed
+
 
 def is_token_file(path: pathlib.Path) -> bool:
     name = path.name.lower()
@@ -640,14 +736,17 @@ def strip_css_comments(text: str) -> str:
     """Replace /* ... */ comments with same number of newlines to preserve line numbers."""
     def _repl(match: re.Match[str]) -> str:
         return "\n" * match.group(0).count("\n")
-    return re.sub(r"/\*[\s\S]*?\*/", _repl, text)
+    return CSS_COMMENT_RE.sub(_repl, text)
 
 
 def extract_style_blocks(html_text: str) -> list[tuple[str, int]]:
     """Return [(css_text, start_line)] for every <style>...</style> block."""
     blocks: list[tuple[str, int]] = []
+    line_index: LineIndex | None = None
     for m in re.finditer(r"<style\b[^>]*>([\s\S]*?)</style>", html_text, re.IGNORECASE):
-        start_line = html_text[:m.start(1)].count("\n") + 1
+        if line_index is None:
+            line_index = LineIndex(html_text)
+        start_line = line_index.line_number(m.start(1))
         blocks.append((m.group(1), start_line))
     return blocks
 
@@ -673,23 +772,29 @@ def iter_icon_matches(text: str) -> list[re.Match[str]]:
     return matches
 
 
-def parse_css_rules(css_text: str, base_line: int = 1) -> list[RuleBlock]:
-    """Brace-aware CSS rule extractor tracking reduced-motion & forced-colors."""
+def parse_css(css_text: str, base_line: int = 1) -> ParsedCSS:
+    """Single-pass CSS tokenizer extracting RuleBlocks and brace-balance errors."""
     cleaned = strip_css_comments(css_text)
     rules: list[RuleBlock] = []
+    brace_errors: list[BraceError] = []
     stack: list[tuple[str, bool, bool, bool, bool, int]] = []
+    brace_stack: list[tuple[int, str]] = []
     current_decls: dict[int, list[tuple[str, str, int, str]]] = {}
     current_custom_colors: dict[int, dict[str, tuple[str, int, str]]] = {}
-    buf: list[str] = []
-    buf_start_line = base_line
+    header_parts: list[str] = []
+    header_len = 0
+    chunk_start = 0
+    chunk_start_line = base_line
     lineno = base_line
-    in_string: str | None = None
-    escape = False
+    pos = 0
 
-    def flush_declarations(text_chunk: str, chunk_start_line: int) -> tuple[list[tuple[str, str, int, str]], dict[str, tuple[str, int, str]]]:
+    def flush_declarations(
+        text_chunk: str,
+        chunk_line: int,
+    ) -> tuple[list[tuple[str, str, int, str]], dict[str, tuple[str, int, str]]]:
         out: list[tuple[str, str, int, str]] = []
         custom_colors: dict[str, tuple[str, int, str]] = {}
-        cur_line = chunk_start_line
+        cur_line = chunk_line
         for piece in text_chunk.split(";"):
             nl_before = len(piece) - len(piece.lstrip("\r\n"))
             piece_line = cur_line + piece[:nl_before].count("\n")
@@ -702,47 +807,35 @@ def parse_css_rules(css_text: str, base_line: int = 1) -> list[RuleBlock]:
                 continue
             prop = m.group("prop").lower()
             val = m.group("value")
-            clean_snip = re.sub(r"\s+", " ", stripped)
             if prop.startswith("--"):
                 if prop.startswith("--md-sys-color-"):
                     clean_v = strip_important(val).strip()
                     if OPAQUE_HEX_RE.fullmatch(clean_v):
+                        clean_snip = WHITESPACE_COLLAPSE_RE.sub(" ", stripped)
                         custom_colors[prop] = (clean_v, piece_line, clean_snip)
                 continue
+            clean_snip = WHITESPACE_COLLAPSE_RE.sub(" ", stripped)
             out.append((prop, val, piece_line, clean_snip))
         return out, custom_colors
 
-    i = 0
-    n = len(cleaned)
-    while i < n:
-        ch = cleaned[i]
-        if escape:
-            buf.append(ch)
-            escape = False
-            if ch == "\n":
-                lineno += 1
-            i += 1
-            continue
-        if ch == "\\" and in_string:
-            buf.append(ch)
-            escape = True
-            i += 1
-            continue
-        if in_string:
-            buf.append(ch)
-            if ch == in_string:
-                in_string = None
-            if ch == "\n":
-                lineno += 1
-            i += 1
-            continue
-        if ch in ('"', "'"):
-            in_string = ch
-            buf.append(ch)
-            i += 1
-            continue
-        if ch == "{":
-            header = "".join(buf).strip()
+    for m in CSS_TOKEN_RE.finditer(cleaned):
+        tok_start = m.start()
+        tok_end = m.end()
+        if tok_start > pos:
+            seg = cleaned[pos:tok_start]
+            lineno += seg.count("\n")
+            if header_len < 160:
+                take = seg[: 160 - header_len]
+                header_parts.append(take)
+                header_len += len(take)
+
+        tok = m.group(0)
+        if tok == "{":
+            raw_chunk = cleaned[chunk_start:tok_start]
+            trimmed_left = raw_chunk.lstrip(" \t\r\n")
+            lead_len = len(raw_chunk) - len(trimmed_left)
+            buf_start_line = chunk_start_line + raw_chunk[:lead_len].count("\n")
+            header = trimmed_left.strip()
             if ";" in header and stack:
                 # Pending declarations before a nested rule block
                 prefix, nested_sel = header.rsplit(";", 1)
@@ -750,10 +843,10 @@ def parse_css_rules(css_text: str, base_line: int = 1) -> list[RuleBlock]:
                 current_decls.setdefault(len(stack) - 1, []).extend(p_decls)
                 current_custom_colors.setdefault(len(stack) - 1, {}).update(p_colors)
                 header = nested_sel.strip()
-            is_rm = bool(re.search(r"prefers-reduced-motion\s*:\s*reduce", header, re.I))
-            is_fc = bool(re.search(r"forced-colors\s*:\s*active", header, re.I))
-            is_rt = bool(re.search(r"prefers-reduced-transparency\s*:\s*reduce", header, re.I))
-            is_hc = bool(re.search(r"prefers-contrast\s*:\s*more", header, re.I))
+            is_rm = bool(MEDIA_REDUCED_MOTION_RE.search(header))
+            is_fc = bool(MEDIA_FORCED_COLORS_RE.search(header))
+            is_rt = bool(MEDIA_REDUCED_TRANSPARENCY_RE.search(header))
+            is_hc = bool(MEDIA_PREFERS_CONTRAST_RE.search(header))
             parent_rm = stack[-1][1] if stack else False
             parent_fc = stack[-1][2] if stack else False
             parent_rt = stack[-1][3] if stack else False
@@ -761,10 +854,18 @@ def parse_css_rules(css_text: str, base_line: int = 1) -> list[RuleBlock]:
             stack.append((header, parent_rm or is_rm, parent_fc or is_fc, parent_rt or is_rt, parent_hc or is_hc, lineno))
             current_decls[len(stack) - 1] = []
             current_custom_colors[len(stack) - 1] = {}
-            buf = []
-            buf_start_line = lineno
-        elif ch == "}":
-            body = "".join(buf)
+
+            brace_header = WHITESPACE_COLLAPSE_RE.sub(" ", "".join(header_parts)).strip()[:80] or "{"
+            brace_stack.append((lineno, brace_header))
+            header_parts.clear()
+            header_len = 0
+            chunk_start = tok_end
+            chunk_start_line = lineno
+        elif tok == "}":
+            raw_chunk = cleaned[chunk_start:tok_start]
+            body = raw_chunk.lstrip(" \t\r\n")
+            lead_len = len(raw_chunk) - len(body)
+            buf_start_line = chunk_start_line + raw_chunk[:lead_len].count("\n")
             if stack:
                 idx = len(stack) - 1
                 sel, in_rm, in_fc, in_rt, in_hc, sel_line = stack.pop()
@@ -773,20 +874,32 @@ def parse_css_rules(css_text: str, base_line: int = 1) -> list[RuleBlock]:
                 c_colors = {**current_custom_colors.pop(idx, {}), **b_colors}
                 if sel and not sel.startswith("@") and (decls or c_colors):
                     rules.append(RuleBlock(sel, sel_line, in_rm, decls, in_fc, c_colors, in_rt, in_hc))
-            buf = []
-            buf_start_line = lineno
+
+            header_parts.clear()
+            header_len = 0
+            if brace_stack:
+                brace_stack.pop()
+            else:
+                brace_errors.append(BraceError("unexpected_close", lineno, "}"))
+            chunk_start = tok_end
+            chunk_start_line = lineno
+        elif tok == ";":
+            header_parts.clear()
+            header_len = 0
         else:
-            if not buf and ch in (" ", "\t", "\r", "\n"):
-                if ch == "\n":
-                    lineno += 1
-                    buf_start_line = lineno
-                i += 1
-                continue
-            buf.append(ch)
-            if ch == "\n":
-                lineno += 1
-        i += 1
-    return rules
+            # Quoted string literal (may contain newlines and escaped quotes)
+            lineno += tok.count("\n")
+        pos = tok_end
+
+    for open_ln, header in brace_stack:
+        brace_errors.append(BraceError("unclosed", open_ln, header))
+
+    return ParsedCSS(cleaned, tuple(rules), tuple(brace_errors))
+
+
+def parse_css_rules(css_text: str, base_line: int = 1) -> list[RuleBlock]:
+    """Brace-aware CSS rule extractor tracking reduced-motion & forced-colors."""
+    return list(parse_css(css_text, base_line=base_line).rules)
 
 
 def iter_inline_declarations(style_val: str) -> list[tuple[str, str]]:
@@ -823,7 +936,7 @@ def normalize_selector_base(selector: str) -> str:
 # ===========================================================================
 
 def strip_important(value: str) -> str:
-    return re.sub(r"\s*!important\s*$", "", value.strip(), flags=re.IGNORECASE)
+    return IMPORTANT_SUFFIX_RE.sub("", value.strip())
 
 
 def split_top_level_commas(value: str) -> list[str]:
@@ -1317,13 +1430,25 @@ def _rule_is_root_dialog_scroll_lock(rule: RuleBlock, *, doc_has_dialog: bool = 
 
 
 class Checker:
-    def __init__(self, path: pathlib.Path, *, is_snippet: bool = False, mode: str = "strict") -> None:
+    def __init__(
+        self,
+        path: pathlib.Path,
+        *,
+        is_snippet: bool = False,
+        mode: str = "strict",
+        root_dir: pathlib.Path | None = None,
+    ) -> None:
         self.path_obj = path
         self.path = str(path)
         self.ext = path.suffix.lower()
         self.token_file = is_token_file(path)
         self.is_snippet = is_snippet
         self.mode = "strict" if mode == "default" else mode
+        self.root_dir = (
+            root_dir.resolve(strict=False)
+            if root_dir is not None
+            else path.resolve(strict=False).parent
+        )
         self.findings: list[Finding] = []
 
     def add(self, code, severity, message, fix, path, line, snippet="") -> None:
@@ -1331,9 +1456,9 @@ class Checker:
             Finding(code, severity, message, fix, path, line, snippet.strip()[:140])
         )
 
-    def run(self, text: str) -> list[Finding]:
+    def run(self, text: str, *, parsed_css: ParsedCSS | None = None) -> list[Finding]:
         if self.ext in CSS_EXTENSIONS:
-            self.audit_css(text, base_line=1, check_file_rules=not self.is_snippet)
+            self.audit_css(text, base_line=1, check_file_rules=not self.is_snippet, parsed_css=parsed_css)
         elif self.ext in HTML_EXTENSIONS or self.ext in (".vue", ".svelte", ".astro"):
             self.audit_markup_document(text)
         else:
@@ -1642,8 +1767,13 @@ class Checker:
                         self.path, ln, raw,
                     )
 
-    def _check_ms_font_axes(self, text: str, base_line: int = 1) -> None:
-        lines = text.splitlines()
+    def _check_ms_font_axes(
+        self,
+        text: str,
+        base_line: int = 1,
+        line_index: LineIndex | None = None,
+    ) -> None:
+        lines: list[str] | None = None
         for m in MS_FONT_AXES_RE.finditer(text):
             raw_axes = [a.strip() for a in m.group(1).split(",") if a.strip()]
             expected_axes = sorted(
@@ -1651,7 +1781,11 @@ class Checker:
                 key=str.lower,
             )
             if raw_axes != expected_axes:
-                rel_ln = text[:m.start()].count("\n")
+                if line_index is None:
+                    line_index = LineIndex(text)
+                if lines is None:
+                    lines = text.splitlines()
+                rel_ln = line_index.zero_based_line(m.start())
                 ln = base_line + rel_ln
                 snippet = lines[rel_ln] if rel_ln < len(lines) else ""
                 expected_str = ",".join(expected_axes)
@@ -1662,74 +1796,41 @@ class Checker:
                     self.path, ln, snippet,
                 )
 
-    def _check_css_brace_balance(self, css_text: str, base_line: int = 1) -> None:
-        cleaned = strip_css_comments(css_text)
+    def _check_css_brace_balance(
+        self,
+        css_text: str,
+        base_line: int = 1,
+        *,
+        brace_errors: tuple[BraceError, ...] | list[BraceError] | None = None,
+    ) -> None:
+        errors = brace_errors if brace_errors is not None else parse_css(css_text, base_line=base_line).brace_errors
+        if not errors:
+            return
         css_lines = css_text.splitlines()
-        stack: list[tuple[int, str]] = []
-        header_buf: list[str] = []
-        in_string: str | None = None
-        escape = False
-        lineno = base_line
-
-        for ch in cleaned:
-            if escape:
-                escape = False
-                if ch == "\n":
-                    lineno += 1
-                continue
-            if ch == "\\" and in_string:
-                escape = True
-                continue
-            if in_string:
-                if ch == in_string:
-                    in_string = None
-                if ch == "\n":
-                    lineno += 1
-                continue
-            if ch in ('"', "'"):
-                in_string = ch
-                continue
-            if ch == "{":
-                header = re.sub(r"\s+", " ", "".join(header_buf)).strip()[:80] or "{"
-                stack.append((lineno, header))
-                header_buf.clear()
-            elif ch == "}":
-                header_buf.clear()
-                if stack:
-                    stack.pop()
-                else:
-                    idx = lineno - base_line
-                    snip = css_lines[idx] if 0 <= idx < len(css_lines) else "}"
-                    self.add(
-                        "MD3E028",
-                        "error",
-                        "Unexpected closing CSS brace `}` (unbalanced block or duplicate closing brace).",
-                        "Remove the stray `}` or add the matching opening `{` (check `@keyframes` and `@media` blocks).",
-                        self.path,
-                        lineno,
-                        snip,
-                    )
-            elif ch == ";":
-                header_buf.clear()
+        for err in errors:
+            idx = err.line - base_line
+            if err.kind == "unexpected_close":
+                snip = css_lines[idx] if 0 <= idx < len(css_lines) else "}"
+                self.add(
+                    "MD3E028",
+                    "error",
+                    "Unexpected closing CSS brace `}` (unbalanced block or duplicate closing brace).",
+                    "Remove the stray `}` or add the matching opening `{` (check `@keyframes` and `@media` blocks).",
+                    self.path,
+                    err.line,
+                    snip,
+                )
             else:
-                if ch == "\n":
-                    lineno += 1
-                    header_buf.append(" ")
-                elif len(header_buf) < 160:
-                    header_buf.append(ch)
-
-        for open_ln, header in stack:
-            idx = open_ln - base_line
-            snip = css_lines[idx] if 0 <= idx < len(css_lines) else header
-            self.add(
-                "MD3E028",
-                "error",
-                f"Unclosed CSS block `{header}` (missing closing `}}`).",
-                "Add the matching closing `}` to balance every `@keyframes`, `@media`, and selector block.",
-                self.path,
-                open_ln,
-                snip,
-            )
+                snip = css_lines[idx] if 0 <= idx < len(css_lines) else err.header
+                self.add(
+                    "MD3E028",
+                    "error",
+                    f"Unclosed CSS block `{err.header}` (missing closing `}}`).",
+                    "Add the matching closing `}` to balance every `@keyframes`, `@media`, and selector block.",
+                    self.path,
+                    err.line,
+                    snip,
+                )
 
     def _audit_personal_studio_css(
         self,
@@ -1884,13 +1985,20 @@ class Checker:
         has_reduced_transparency_doc: bool = False,
         linked_studio_css: bool = False,
         doc_has_dialog: bool = False,
+        parsed_css: ParsedCSS | None = None,
     ) -> None:
-        self._check_css_brace_balance(css_text, base_line=base_line)
-        cleaned_css = strip_css_comments(css_text)
+        parsed = parsed_css if parsed_css is not None else parse_css(css_text, base_line=base_line)
+        self._check_css_brace_balance(css_text, base_line=base_line, brace_errors=parsed.brace_errors)
+        cleaned_css = parsed.cleaned_css
+        cleaned_index: LineIndex | None = None
         if self.ext in CSS_EXTENSIONS and not self.token_file:
-            css_lines = css_text.splitlines()
+            css_lines: list[str] | None = None
             for m in LEGACY_MWC_REF_RE.finditer(cleaned_css):
-                rel_ln = cleaned_css[:m.start()].count("\n")
+                if cleaned_index is None:
+                    cleaned_index = LineIndex(cleaned_css)
+                if css_lines is None:
+                    css_lines = css_text.splitlines()
+                rel_ln = cleaned_index.zero_based_line(m.start())
                 ln = base_line + rel_ln
                 snip = css_lines[rel_ln] if rel_ln < len(css_lines) else m.group(0)
                 self.add(
@@ -1899,8 +2007,8 @@ class Checker:
                     "Remove `@import` references to `md3e-material-web.css` / `@material/web` and style native elements with MD3E CSS tokens.",
                     self.path, ln, snip,
                 )
-        self._check_ms_font_axes(cleaned_css, base_line=base_line)
-        rules = parse_css_rules(css_text, base_line=base_line)
+        self._check_ms_font_axes(cleaned_css, base_line=base_line, line_index=cleaned_index)
+        rules = list(parsed.rules)
         hit_covered = self._collect_hit_area_selectors(rules)
 
         # Collect selectors that transition border-radius, or declare appearance:none / pointer-events:none
@@ -2069,15 +2177,18 @@ class Checker:
         *,
         linked_studio_css: bool = False,
         linked_blur_css: bool = False,
+        line_index: LineIndex | None = None,
     ) -> None:
         if self.mode != "personal-studio":
             return
+        if line_index is None:
+            line_index = LineIndex(markup_clean)
 
         # 1. Ban .studio-caustic-field HTML elements & check focusable controls inside <dialog> (snippets + full docs)
         for m in re.finditer(rf"<([a-z][a-z0-9:-]*)\b({TAG_ATTRS_PAT})>", markup_clean, re.I):
             attrs = m.group(2)
             if re.search(r"\bstudio-caustic-field\b", attrs):
-                ln = markup_clean[:m.start()].count("\n") + 1
+                ln = line_index.line_number(m.start())
                 if ln not in exempt_lines:
                     self.add(
                         "MD3E201",
@@ -2091,7 +2202,7 @@ class Checker:
 
         dialog_blocks = list(re.finditer(rf"<dialog\b({TAG_ATTRS_PAT})>([\s\S]*?)</dialog>", markup_clean, re.I))
         for dm in dialog_blocks:
-            ln = markup_clean[:dm.start()].count("\n") + 1
+            ln = line_index.line_number(dm.start())
             if ln in exempt_lines:
                 continue
             inner = dm.group(2)
@@ -2408,7 +2519,10 @@ class Checker:
         *,
         linked_studio_css: bool = False,
         has_custom_external_css: bool = False,
+        line_index: LineIndex | None = None,
     ) -> None:
+        if line_index is None:
+            line_index = LineIndex(markup_clean)
         is_studio = self.mode == "personal-studio"
         dialog_code = "MD3E202" if is_studio else "MD3E029"
         dialog_sev = "custom" if is_studio else "warning"
@@ -2416,7 +2530,7 @@ class Checker:
         # 1. Native <dialog> redundant role="dialog" / aria-modal (applies to snippets + full docs)
         for m in re.finditer(rf"<dialog\b({TAG_ATTRS_PAT})>", markup_clean, re.I):
             attrs = m.group(1)
-            ln = markup_clean[:m.start()].count("\n") + 1
+            ln = line_index.line_number(m.start())
             if ln in exempt_lines:
                 continue
             line_text = lines[ln - 1] if ln - 1 < len(lines) else ""
@@ -2450,6 +2564,7 @@ class Checker:
         # 2. JS root scroll-lock inside <script> on a document with <dialog>
         first_dialog = re.search(rf"<dialog\b({TAG_ATTRS_PAT})>", markup_clean, re.I)
         if first_dialog:
+            text_index: LineIndex | None = None
             for sm in re.finditer(r"<script\b[^>]*>([\s\S]*?)</script>", text, re.I):
                 js_body = sm.group(1)
                 js_clean = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", "", js_body)
@@ -2458,8 +2573,10 @@ class Checker:
                     js_clean,
                 )
                 if lock_m:
-                    base_ln = text[:sm.start(1)].count("\n") + 1
-                    ln = base_ln + js_clean[:lock_m.start()].count("\n")
+                    if text_index is None:
+                        text_index = LineIndex(text)
+                    base_ln = text_index.line_number(sm.start(1))
+                    ln = base_ln + LineIndex(js_clean).zero_based_line(lock_m.start())
                     self.add(
                         dialog_code,
                         dialog_sev,
@@ -2486,7 +2603,7 @@ class Checker:
                 for rule in all_rules
             )
             if not has_modal_overscroll:
-                d_ln = markup_clean[:first_dialog.start()].count("\n") + 1
+                d_ln = line_index.line_number(first_dialog.start())
                 self.add(
                     dialog_code,
                     dialog_sev,
@@ -2508,7 +2625,7 @@ class Checker:
             tag = wm.group(1).lower()
             attrs = wm.group(2)
             role = (wm.group(3) or wm.group(4) or "menu").lower()
-            ln = markup_clean[:wm.start()].count("\n") + 1
+            ln = line_index.line_number(wm.start())
             if re.search(r"\bdata-md3e-exempt\b", attrs, re.I):
                 continue
             if role == "grid" and (
@@ -2567,13 +2684,17 @@ class Checker:
         linked_blur_css = bool(re.search(r"md3e-blur\.css", text))
         markup_only = strip_tag_blocks(strip_tag_blocks(text, "script"), "style")
         markup_clean = strip_html_comments(markup_only)
-        exempt_lines = find_exempt_line_set(markup_clean)
+        markup_line_index = LineIndex(markup_clean)
+        exempt_lines = find_exempt_line_set(markup_clean, line_index=markup_line_index)
         lines = markup_clean.splitlines()
         doc_has_dialog = bool(re.search(r"<dialog\b", markup_clean, re.I))
 
         has_custom_external_css = False
         linked_component_rules: list[RuleBlock] = []
-        shipped_components_dir = pathlib.Path(__file__).resolve().parent.parent / "assets" / "components"
+        shipped_components_dir = (
+            pathlib.Path(__file__).resolve().parent.parent / "assets" / "components"
+        ).resolve(strict=False)
+        doc_parent = pathlib.Path(self.path).resolve(strict=False).parent
         for lm in re.finditer(r"""<link\b([^>]*\brel\s*=\s*["']stylesheet["'][^>]*)>""", markup_clean, re.I):
             href_m = re.search(r"""\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')""", lm.group(1), re.I)
             href = (href_m.group(1) or href_m.group(2) or "") if href_m else ""
@@ -2585,27 +2706,46 @@ class Checker:
             )
             if not is_remote:
                 clean_href = href.split("?", 1)[0].split("#", 1)[0]
-                candidate_path = (pathlib.Path(self.path).parent / clean_href)
-                if not candidate_path.is_file() and is_known_md3e:
-                    fallback_path = shipped_components_dir / pathlib.Path(clean_href).name
-                    if fallback_path.is_file():
-                        candidate_path = fallback_path
-                if candidate_path.is_file() and candidate_path.suffix.lower() == ".css":
-                    try:
-                        ext_css = candidate_path.read_text(encoding="utf-8", errors="replace")
-                        linked_component_rules.extend(parse_css_rules(ext_css, base_line=1))
-                    except OSError:
-                        pass
+                is_abs_href = bool(clean_href) and (
+                    pathlib.PurePosixPath(clean_href).is_absolute()
+                    or pathlib.Path(clean_href).is_absolute()
+                )
+                resolved_candidate: pathlib.Path | None = None
+                if clean_href and not is_abs_href:
+                    candidate = (doc_parent / clean_href).resolve(strict=False)
+                    if (
+                        candidate.is_relative_to(self.root_dir)
+                        and candidate.is_file()
+                        and candidate.suffix.lower() == ".css"
+                    ):
+                        resolved_candidate = candidate
+                    elif is_known_md3e:
+                        fallback_name = pathlib.Path(clean_href).name
+                        fallback_path = (shipped_components_dir / fallback_name).resolve(strict=False)
+                        if (
+                            fallback_path.is_relative_to(shipped_components_dir)
+                            and fallback_path.is_file()
+                            and fallback_path.suffix.lower() == ".css"
+                        ):
+                            resolved_candidate = fallback_path
+                if resolved_candidate is not None:
+                    parsed_ext = _parse_css_file_cached(resolved_candidate)
+                    if parsed_ext is not None:
+                        linked_component_rules.extend(_clone_rule_blocks(parsed_ext.rules))
             if not is_known_md3e:
                 has_custom_external_css = True
 
-        # 1. Audit all <style> blocks using full CSS parser
+        # 1. Audit all <style> blocks using single-pass CSS parser
         style_blocks = extract_style_blocks(text)
-        combined_css = strip_css_comments("\n".join(blk for blk, _ in style_blocks))
+        parsed_style_blocks = [
+            (blk, start_line, parse_css(blk, base_line=start_line))
+            for blk, start_line in style_blocks
+        ]
+        combined_css = "\n".join(parsed.cleaned_css for _, _, parsed in parsed_style_blocks)
         has_rt_doc = bool(re.search(r"prefers-reduced-transparency\s*:\s*reduce\b", combined_css, re.I))
         all_rules: list[RuleBlock] = []
-        for blk, start_line in style_blocks:
-            all_rules.extend(parse_css_rules(blk, base_line=start_line))
+        for blk, start_line, parsed_blk in parsed_style_blocks:
+            all_rules.extend(parsed_blk.rules)
             self.audit_css(
                 blk,
                 base_line=start_line,
@@ -2614,6 +2754,7 @@ class Checker:
                 has_reduced_transparency_doc=has_rt_doc,
                 linked_studio_css=linked_studio_css,
                 doc_has_dialog=doc_has_dialog,
+                parsed_css=parsed_blk,
             )
 
         if not self.is_snippet and style_blocks:
@@ -2697,6 +2838,7 @@ class Checker:
             exempt_lines,
             linked_studio_css=linked_studio_css,
             linked_blur_css=linked_blur_css,
+            line_index=markup_line_index,
         )
         self._audit_complex_components_document(
             text,
@@ -2707,12 +2849,27 @@ class Checker:
             exempt_lines,
             linked_studio_css=linked_studio_css,
             has_custom_external_css=has_custom_external_css,
+            line_index=markup_line_index,
         )
-        self._audit_html_semantics(markup_only, full_text=text, exempt_lines=exempt_lines)
+        self._audit_html_semantics(
+            markup_only,
+            full_text=text,
+            exempt_lines=exempt_lines,
+            markup_clean=markup_clean,
+            line_index=markup_line_index,
+        )
 
-    def _check_multiple_primary_filled_buttons(self, markup_clean: str, lines: list[str], exempt_lines: set[int]) -> None:
+    def _check_multiple_primary_filled_buttons(
+        self,
+        markup_clean: str,
+        lines: list[str],
+        exempt_lines: set[int],
+        line_index: LineIndex | None = None,
+    ) -> None:
         if self.token_file:
             return
+        if line_index is None:
+            line_index = LineIndex(markup_clean)
         token_re = re.compile(rf"<(/?)([a-zA-Z][a-zA-Z0-9:-]*)\b({TAG_ATTRS_PAT})(/?)>")
         # Each scope frame: [tag_name, open_line, filled_count, reported_2nd]
         scopes: list[list] = [["document", 1, 0, False]]
@@ -2721,7 +2878,7 @@ class Checker:
             tag = m.group(2).lower()
             attrs = m.group(3)
             self_closing = bool(m.group(4)) or tag in VOID_HTML_TAGS
-            ln = markup_clean[:m.start()].count("\n") + 1
+            ln = line_index.line_number(m.start())
             if not is_close:
                 starts_scope = bool(
                     tag in ("section", "dialog", "form")
@@ -2757,16 +2914,24 @@ class Checker:
         full_text: str,
         lines: list[str],
         exempt_lines: set[int],
+        line_index: LineIndex | None = None,
     ) -> None:
+        if line_index is None:
+            line_index = LineIndex(markup_clean)
         # 1. Reject legacy @material/web / md3e-material-web.css references (MD3E020)
         uncommented_full = re.sub(
             r"(?m)(?<!:)//[^\n]*",
             "",
             strip_css_comments(strip_html_comments(full_text)),
         )
-        full_lines = full_text.splitlines()
+        full_lines: list[str] | None = None
+        uncommented_index: LineIndex | None = None
         for m in LEGACY_MWC_REF_RE.finditer(uncommented_full):
-            ln = uncommented_full[:m.start()].count("\n") + 1
+            if uncommented_index is None:
+                uncommented_index = LineIndex(uncommented_full)
+            if full_lines is None:
+                full_lines = full_text.splitlines()
+            ln = uncommented_index.line_number(m.start())
             snip = full_lines[ln - 1] if ln - 1 < len(full_lines) else m.group(0)
             self.add(
                 "MD3E020", "error",
@@ -2778,7 +2943,7 @@ class Checker:
         # Reject <md-*> custom element tags (MD3E020)
         reported_md_lines: set[int] = set()
         for m in LEGACY_MD_TAG_RE.finditer(markup_clean):
-            ln = markup_clean[:m.start()].count("\n") + 1
+            ln = line_index.line_number(m.start())
             if ln in reported_md_lines:
                 continue
             reported_md_lines.add(ln)
@@ -2797,7 +2962,7 @@ class Checker:
             attrs = m.group(2)
             if tag.startswith("md-"):
                 continue
-            ln = markup_clean[:m.start()].count("\n") + 1
+            ln = line_index.line_number(m.start())
             if ln in exempt_lines:
                 continue
             line_text = lines[ln - 1] if ln - 1 < len(lines) else ""
@@ -2931,14 +3096,29 @@ class Checker:
                         self.path, ln, line_text,
                     )
 
-    def _audit_html_semantics(self, markup_only: str, *, full_text: str, exempt_lines: set[int] | None = None) -> None:
-        markup_clean = strip_html_comments(markup_only)
+    def _audit_html_semantics(
+        self,
+        markup_only: str,
+        *,
+        full_text: str,
+        exempt_lines: set[int] | None = None,
+        markup_clean: str | None = None,
+        line_index: LineIndex | None = None,
+    ) -> None:
+        if markup_clean is None:
+            markup_clean = strip_html_comments(markup_only)
+        if line_index is None:
+            line_index = LineIndex(markup_clean)
         lines = markup_clean.splitlines()
         if exempt_lines is None:
-            exempt_lines = find_exempt_line_set(markup_clean)
+            exempt_lines = find_exempt_line_set(markup_clean, line_index=line_index)
 
-        self._check_modern_semantics_and_token_classes(markup_clean, full_text, lines, exempt_lines)
-        self._check_multiple_primary_filled_buttons(markup_clean, lines, exempt_lines)
+        self._check_modern_semantics_and_token_classes(
+            markup_clean, full_text, lines, exempt_lines, line_index=line_index
+        )
+        self._check_multiple_primary_filled_buttons(
+            markup_clean, lines, exempt_lines, line_index=line_index
+        )
 
         # Check full document Material Symbols font link (MD3E017)
         is_full_doc = (
@@ -2963,14 +3143,14 @@ class Checker:
             )
 
         # Check Google Fonts Material Symbols URL axis order (MD3E017)
-        self._check_ms_font_axes(markup_clean, base_line=1)
+        self._check_ms_font_axes(markup_clean, base_line=1, line_index=line_index)
 
         # Check icon ligatures across single-line and multi-line tags (MD3E017)
         for m in iter_icon_matches(markup_clean):
             glyph = m.group(2).strip()
             if not glyph or any(tok in glyph for tok in ("{", "}", "$", "<")):
                 continue
-            ln = markup_clean[:m.start()].count("\n") + 1
+            ln = line_index.line_number(m.start())
             line_text = lines[ln - 1] if ln - 1 < len(lines) else ""
             if glyph in BAD_ICON_ALIASES:
                 self.add(
@@ -3015,7 +3195,7 @@ class Checker:
         for m in ctrl_re.finditer(markup_clean):
             attrs = m.group(2)
             inner = m.group(3)
-            ctrl_line = markup_clean[:m.start()].count("\n") + 1
+            ctrl_line = line_index.line_number(m.start())
             has_ctrl_label = bool(
                 re.search(
                     r'\b(?:aria-label|aria-labelledby|label|title)\s*=\s*(?:"[^"]*\S[^"]*"|\'[^\']*\S[^\']*\'|\{[^}]*\S[^}]*\})',
@@ -3050,7 +3230,7 @@ class Checker:
             for icon_m in icon_matches:
                 icon_attrs = icon_m.group(1)
                 if not re.search(r"""\baria-hidden\s*=\s*(?:["']true["']|\{true\})""", icon_attrs, re.I):
-                    ln = markup_clean[:m.start(3) + icon_m.start()].count("\n") + 1
+                    ln = line_index.line_number(m.start(3) + icon_m.start())
                     self.add(
                         "MD3E021", "warning",
                         "Decorative Material Symbols icon inside a labelled control is missing `aria-hidden=\"true\"`.",
@@ -3061,7 +3241,8 @@ class Checker:
     def audit_generic_code(self, text: str) -> None:
         # Handle JSX/TSX/JS/TS lines + HTML-like snippets cleanly
         markup_clean = strip_html_comments(text)
-        exempt_lines = find_exempt_line_set(markup_clean)
+        markup_line_index = LineIndex(markup_clean)
+        exempt_lines = find_exempt_line_set(markup_clean, line_index=markup_line_index)
         lines = text.splitlines()
         selector = ""
         depth = 0
@@ -3122,7 +3303,13 @@ class Checker:
                 depth = max(0, depth - raw.count("}"))
                 if depth == 0:
                     selector = ""
-        self._audit_html_semantics(text, full_text=text, exempt_lines=exempt_lines)
+        self._audit_html_semantics(
+            text,
+            full_text=text,
+            exempt_lines=exempt_lines,
+            markup_clean=markup_clean,
+            line_index=markup_line_index,
+        )
 
 
 # ===========================================================================
@@ -3142,19 +3329,28 @@ FENCE_LANG_EXT = {
 }
 
 
-def audit_markdown(path: pathlib.Path, text: str, *, mode: str = "strict") -> list[Finding]:
+def audit_markdown(
+    path: pathlib.Path,
+    text: str,
+    *,
+    mode: str = "strict",
+    root_dir: pathlib.Path | None = None,
+) -> list[Finding]:
     mode = normalize_mode(mode)
     findings: list[Finding] = []
     fence_re = re.compile(r"```([a-zA-Z0-9_-]+)\s*\n([\s\S]*?)```")
+    text_index: LineIndex | None = None
     for m in fence_re.finditer(text):
         lang = m.group(1).lower()
         ext = FENCE_LANG_EXT.get(lang)
         if not ext:
             continue
         code = m.group(2)
-        start_line = text[:m.start(2)].count("\n") + 1
+        if text_index is None:
+            text_index = LineIndex(text)
+        start_line = text_index.line_number(m.start(2))
         virtual_path = path.with_name(f"{path.name}{ext}")
-        sub_findings = Checker(virtual_path, is_snippet=True, mode=mode).run(code)
+        sub_findings = Checker(virtual_path, is_snippet=True, mode=mode, root_dir=root_dir).run(code)
         for f in sub_findings:
             f.path = str(path)
             if f.line > 0:
@@ -3167,16 +3363,22 @@ def audit_markdown(path: pathlib.Path, text: str, *, mode: str = "strict") -> li
 # Driver
 # ===========================================================================
 
-def iter_files(paths: list[str], exclude: list[str], *, include_markdown: bool = False) -> list[pathlib.Path]:
-    out: list[pathlib.Path] = []
+def iter_files_with_roots(
+    paths: list[str],
+    exclude: list[str],
+    *,
+    include_markdown: bool = False,
+) -> list[tuple[pathlib.Path, pathlib.Path]]:
+    out: list[tuple[pathlib.Path, pathlib.Path]] = []
     allowed = set(CODE_EXTENSIONS)
     if include_markdown:
         allowed.add(".md")
     for raw in paths:
         p = pathlib.Path(raw)
         if p.is_file():
-            out.append(p)
+            out.append((p, p.resolve(strict=False).parent))
         elif p.is_dir():
+            root_dir = p.resolve(strict=False)
             for child in sorted(p.rglob("*")):
                 if not child.is_file() or child.suffix.lower() not in allowed:
                     continue
@@ -3184,29 +3386,39 @@ def iter_files(paths: list[str], exclude: list[str], *, include_markdown: bool =
                     continue
                 if any(x.lower() in str(child).lower() for x in exclude):
                     continue
-                out.append(child)
+                out.append((child, root_dir))
         else:
             print(f"warning: {raw} does not exist", file=sys.stderr)
     return out
 
 
+def iter_files(paths: list[str], exclude: list[str], *, include_markdown: bool = False) -> list[pathlib.Path]:
+    return [path for path, _ in iter_files_with_roots(paths, exclude, include_markdown=include_markdown)]
+
+
 def audit(paths: list[str], exclude: list[str], *, include_markdown: bool = False, mode: str = "strict") -> tuple[list[FileReport], int]:
     mode = normalize_mode(mode)
-    files = iter_files(paths, exclude, include_markdown=include_markdown)
+    files_with_roots = iter_files_with_roots(paths, exclude, include_markdown=include_markdown)
     reports: list[FileReport] = []
-    for path in files:
+    for path, root_dir in files_with_roots:
         try:
+            st = path.stat()
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError as exc:
             print(f"warning: cannot read {path}: {exc}", file=sys.stderr)
             continue
         if path.suffix.lower() == ".md":
-            findings = audit_markdown(path, text, mode=mode) if include_markdown else []
+            findings = audit_markdown(path, text, mode=mode, root_dir=root_dir) if include_markdown else []
         else:
-            findings = Checker(path, mode=mode).run(text)
+            parsed_css = (
+                _parse_css_file_cached(path.resolve(strict=False), text=text, stat_result=st)
+                if path.suffix.lower() in CSS_EXTENSIONS
+                else None
+            )
+            findings = Checker(path, mode=mode, root_dir=root_dir).run(text, parsed_css=parsed_css)
         if findings:
             reports.append(FileReport(str(path), findings))
-    return reports, len(files)
+    return reports, len(files_with_roots)
 
 
 def render_text(reports: list[FileReport], min_severity: str, scanned: int, *, mode: str = "strict") -> None:
