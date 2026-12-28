@@ -17,10 +17,10 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:FILL,GRAD,opsz,wght@0..1,-50..200,20..48,100..700&display=block">
 -->
 
-<!-- MD3E Design Tokens, Blur Layer, Multi-Seed Palettes, 35 Shapes, Motion Springs & Component Styles -->
+<!-- MD3E Design Tokens, Media-Gated Contrast Overrides, Blur Layer, 35 Shapes, Motion Springs & Component Styles -->
 <link rel="stylesheet" href="../tokens/md3e-tokens.css">
+<link rel="stylesheet" href="../tokens/md3e-contrast.css" id="md3e-contrast-css" media="(prefers-contrast: more)">
 <link rel="stylesheet" href="../tokens/md3e-blur.css">
-<link rel="stylesheet" href="../tokens/md3e-palettes.css">
 <link rel="stylesheet" href="../tokens/md3e-shapes.css">
 <link rel="stylesheet" href="../tokens/md3e-motion.css">
 <link rel="stylesheet" href="../components/md3e-components.css">
@@ -556,12 +556,57 @@
   .seed-swatch[data-seed="purple"] {
     background: var(--md-ref-palette-primary-40);
   }
+  .seed-swatch[data-seed="ocean"] {
+    background: var(--md-ref-palette-ocean-40);
+  }
+  .seed-swatch[data-seed="emerald"] {
+    background: var(--md-ref-palette-emerald-40);
+  }
+  .seed-swatch[data-seed="amber"] {
+    background: var(--md-ref-palette-amber-40);
+  }
+  .seed-swatch[data-seed="rose"] {
+    background: var(--md-ref-palette-rose-40);
+  }
+  .seed-swatch[data-seed="teal"] {
+    background: var(--md-ref-palette-teal-40);
+  }
   [data-theme="dark"] .seed-swatch[data-seed="purple"] {
     background: var(--md-ref-palette-primary-80);
+  }
+  [data-theme="dark"] .seed-swatch[data-seed="ocean"] {
+    background: var(--md-ref-palette-ocean-80);
+  }
+  [data-theme="dark"] .seed-swatch[data-seed="emerald"] {
+    background: var(--md-ref-palette-emerald-80);
+  }
+  [data-theme="dark"] .seed-swatch[data-seed="amber"] {
+    background: var(--md-ref-palette-amber-80);
+  }
+  [data-theme="dark"] .seed-swatch[data-seed="rose"] {
+    background: var(--md-ref-palette-rose-80);
+  }
+  [data-theme="dark"] .seed-swatch[data-seed="teal"] {
+    background: var(--md-ref-palette-teal-80);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) .seed-swatch[data-seed="purple"] {
       background: var(--md-ref-palette-primary-80);
+    }
+    :root:not([data-theme="light"]) .seed-swatch[data-seed="ocean"] {
+      background: var(--md-ref-palette-ocean-80);
+    }
+    :root:not([data-theme="light"]) .seed-swatch[data-seed="emerald"] {
+      background: var(--md-ref-palette-emerald-80);
+    }
+    :root:not([data-theme="light"]) .seed-swatch[data-seed="amber"] {
+      background: var(--md-ref-palette-amber-80);
+    }
+    :root:not([data-theme="light"]) .seed-swatch[data-seed="rose"] {
+      background: var(--md-ref-palette-rose-80);
+    }
+    :root:not([data-theme="light"]) .seed-swatch[data-seed="teal"] {
+      background: var(--md-ref-palette-teal-80);
     }
   }
 
@@ -2952,12 +2997,12 @@
       applyCustomSeedHex(activeCustomHex, { persist });
       return;
     }
-    clearDynamicSeed();
     const s = seed && PRESET_SEED_HEX[seed] ? seed : 'purple';
     if (s === 'purple') {
+      clearDynamicSeed();
       delete root.dataset.seed;
     } else {
-      root.dataset.seed = s;
+      applyDynamicSeed(PRESET_SEED_HEX[s], { specVersion: '2025', seedName: s });
     }
     syncPickerFromHex(PRESET_SEED_HEX[s]);
     document.querySelectorAll('[data-seed-choice]').forEach((b) => {
@@ -3280,8 +3325,13 @@
     showToast(`Downloaded md3e-theme-${getActiveSeedHex().slice(1).toLowerCase()}.css`);
   });
 
+  const contrastLink = document.getElementById('md3e-contrast-css');
+  contrastLink?.addEventListener('load', () => refreshSwatches());
   function applyContrast(lvl) {
     const c = lvl || '';
+    if (contrastLink) {
+      contrastLink.media = (c === 'medium' || c === 'high') ? 'all' : '(prefers-contrast: more)';
+    }
     if (!c) {
       delete root.dataset.contrast;
     } else {

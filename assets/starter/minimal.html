@@ -10,12 +10,18 @@
 <!-- 1. Self-hosted fonts & Material Symbols Outlined (works 100% offline) -->
 <link rel="stylesheet" href="../fonts/md3e-fonts.css">
 
-<!-- 2. Core MD3E Token Layer -->
+<!-- 2. Core MD3E Token Layer + Media-Gated Contrast Overrides -->
 <link rel="stylesheet" href="../tokens/md3e-tokens.css">
+<link rel="stylesheet" href="../tokens/md3e-contrast.css" media="(prefers-contrast: more)">
 <link rel="stylesheet" href="../tokens/md3e-motion.css">
 
-<!-- 3. MD3E Component Layer (or link individual files: button.css, fab.css, switch.css, text-field.css, dialog.css, toolbar.css) -->
-<link rel="stylesheet" href="../components/md3e-components.css">
+<!-- 3. MD3E Component Layer (only the 6 components used by this starter) -->
+<link rel="stylesheet" href="../components/button.css">
+<link rel="stylesheet" href="../components/fab.css">
+<link rel="stylesheet" href="../components/switch.css">
+<link rel="stylesheet" href="../components/text-field.css">
+<link rel="stylesheet" href="../components/dialog.css">
+<link rel="stylesheet" href="../components/toolbar.css">
 
 <style>
   *, *::before, *::after { box-sizing: border-box; }

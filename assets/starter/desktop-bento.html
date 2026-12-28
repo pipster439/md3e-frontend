@@ -17,10 +17,10 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:FILL,GRAD,opsz,wght@0..1,-50..200,20..48,100..700&display=block">
 -->
 
-<!-- MD3E Core + Blur + Palettes + Shapes + Motion + Dormant Layer 4 Personal Studio -->
+<!-- MD3E Core + Media-Gated Contrast + Blur + Shapes + Motion + Dormant Layer 4 Personal Studio -->
 <link rel="stylesheet" href="../tokens/md3e-tokens.css">
+<link rel="stylesheet" href="../tokens/md3e-contrast.css" id="md3e-contrast-css" media="(prefers-contrast: more)">
 <link rel="stylesheet" href="../tokens/md3e-blur.css">
-<link rel="stylesheet" href="../tokens/md3e-palettes.css">
 <link rel="stylesheet" href="../tokens/md3e-shapes.css">
 <link rel="stylesheet" href="../tokens/md3e-motion.css">
 <link rel="stylesheet" href="../tokens/md3e-studio.css">
@@ -2474,7 +2474,15 @@
   const STORAGE_THEME_KEY = 'md3e-shared-theme';
   const STORAGE_SEED_KEY = 'md3e-shared-seed';
   const STORAGE_VARIANT_KEY = 'md3e-shared-variant';
-  const PRESET_SEEDS = new Set(['purple', 'ocean', 'emerald', 'amber', 'teal', 'rose']);
+  const PRESET_SEED_HEX = {
+    purple: '#6750A4',
+    ocean: '#0B57D0',
+    emerald: '#146C2E',
+    amber: '#8F4C00',
+    rose: '#9C4146',
+    teal: '#006A6A',
+  };
+  const PRESET_SEEDS = new Set(Object.keys(PRESET_SEED_HEX));
   const VALID_VARIANTS = new Set(['tonal-spot', 'expressive', 'vibrant', 'neutral', 'monochrome']);
   const osDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
   const rmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -2545,10 +2553,13 @@
         return norm;
       }
     }
-    clearDynamicSeed();
     const s = seedOrHex && PRESET_SEEDS.has(seedOrHex) ? seedOrHex : 'purple';
-    if (s === 'purple') delete root.dataset.seed;
-    else root.dataset.seed = s;
+    if (s === 'purple') {
+      clearDynamicSeed();
+      delete root.dataset.seed;
+    } else {
+      applyDynamicSeed(PRESET_SEED_HEX[s], { specVersion: '2025', seedName: s });
+    }
     document.getElementById('bento-seed-label').textContent = s;
     document.querySelectorAll('[data-bento-seed]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.bentoSeed === s));

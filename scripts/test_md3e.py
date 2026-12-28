@@ -26,6 +26,7 @@ import shapes_to_css  # noqa: E402
 import spring_to_css  # noqa: E402
 
 TOKENS_CSS = ROOT_DIR / "assets" / "tokens" / "md3e-tokens.css"
+CONTRAST_CSS = ROOT_DIR / "assets" / "tokens" / "md3e-contrast.css"
 PALETTES_CSS = ROOT_DIR / "assets" / "tokens" / "md3e-palettes.css"
 SHAPES_CSS = ROOT_DIR / "assets" / "tokens" / "md3e-shapes.css"
 MOTION_CSS = ROOT_DIR / "assets" / "tokens" / "md3e-motion.css"
@@ -157,6 +158,13 @@ class ColorGeneratorTests(unittest.TestCase):
         self.assertEqual(PALETTES_CSS.read_text(encoding="utf-8"), color_to_css.render_presets_css())
         tokens_css = TOKENS_CSS.read_text(encoding="utf-8")
         self.assertIn(color_to_css.render_base_variants_css(), tokens_css)
+        self.assertNotRegex(
+            tokens_css,
+            r'\[data-contrast="(?:medium|high)"\][^{]*\{[^}]*--md-sys-color-[a-z0-9-]+\s*:',
+            "md3e-tokens.css should not contain contrast colour token override blocks",
+        )
+        contrast_css = CONTRAST_CSS.read_text(encoding="utf-8")
+        self.assertIn(color_to_css.render_base_contrast_variants_css(), contrast_css)
 
 
 class ShapeTokenTests(unittest.TestCase):
@@ -217,37 +225,39 @@ class ContrastTokenTests(unittest.TestCase):
             **cls.explicit_dark,
             **extract_var_block(gen_section, r'\[data-color-variant="vibrant"\]\[data-theme="dark"\]\s*\{'),
         }
+        cls.contrast_css = CONTRAST_CSS.read_text(encoding="utf-8")
+        contrast_base = cls.contrast_css.split("/* === BEGIN GENERATED BASELINE CONTRAST VARIANTS === */", 1)[0]
         seed_guard = r':where\(:not\(\[data-color-variant\]\)\):where\(:not\(\[data-seed\]\),\s*\[data-seed="purple"\]\)'
         cls.med_light = {
             **cls.light,
             **extract_var_block(
-                base_only,
+                contrast_base,
                 rf'\[data-contrast="medium"\]{seed_guard}:not\(\[data-theme="dark"\]\)\s*\{{',
             ),
         }
         cls.med_dark = {
             **cls.explicit_dark,
             **extract_var_block(
-                base_only,
+                contrast_base,
                 rf'\[data-theme="dark"\]\[data-contrast="medium"\]{seed_guard}\s*\{{',
             ),
         }
         cls.hc_light = {
             **cls.light,
             **extract_var_block(
-                base_only,
+                contrast_base,
                 rf'\[data-contrast="high"\]{seed_guard}:not\(\[data-theme="dark"\]\)\s*\{{',
             ),
         }
         cls.hc_dark = {
             **cls.explicit_dark,
             **extract_var_block(
-                base_only,
+                contrast_base,
                 rf'\[data-theme="dark"\]\[data-contrast="high"\]{seed_guard}\s*\{{',
             ),
         }
 
-        hc_media = base_only.rsplit("@media (prefers-contrast: more)", 1)[1]
+        hc_media = contrast_base.rsplit("@media (prefers-contrast: more)", 1)[1]
         cls.hc_media_light = {
             **cls.light,
             **extract_var_block(
@@ -664,7 +674,7 @@ class AuditorTests(unittest.TestCase):
 
     def test_shipped_assets_and_all_22_markdown_docs_pass_compliance(self) -> None:
         reports, scanned = audit_md3e.audit([str(ROOT_DIR / "assets")], [], mode="strict")
-        self.assertEqual(scanned, 33)
+        self.assertEqual(scanned, 34)
         self.assertEqual(reports, [], f"Unexpected strict asset findings: {reports}")
 
         for bento_mode in ("desktop-bento", "personal-studio"):
@@ -2775,7 +2785,10 @@ console.log(JSON.stringify({ postStopCalls, pressedAfterKeyboardClick, remaining
         # T4 / T4.5: Minimal starter, integration guide, README accuracy & zero broken paths
         minimal_text = MINIMAL_HTML.read_text(encoding="utf-8")
         self.assertIn("../tokens/md3e-tokens.css", minimal_text)
-        self.assertIn("../components/md3e-components.css", minimal_text)
+        self.assertIn('../tokens/md3e-contrast.css" media="(prefers-contrast: more)"', minimal_text)
+        self.assertNotIn("../components/md3e-components.css", minimal_text)
+        for comp_css in ("button.css", "fab.css", "switch.css", "text-field.css", "dialog.css", "toolbar.css"):
+            self.assertIn(f"../components/{comp_css}", minimal_text)
         min_reports, min_scanned = audit_md3e.audit([str(MINIMAL_HTML)], [], mode="strict")
         self.assertEqual(min_scanned, 1)
         self.assertEqual(min_reports, [], f"minimal.html failed strict audit: {min_reports}")
@@ -2800,6 +2813,52 @@ console.log(JSON.stringify({ postStopCalls, pressedAfterKeyboardClick, remaining
                 if "*" in ref_path or ref_path.endswith("/"):
                     continue
                 self.assertTrue((ROOT_DIR / ref_path).exists(), f"{doc_name} references missing path: {ref_path}")
+
+    def test_starter_css_splitting_and_on_demand_preset_seeds(self) -> None:
+        index_html = STARTER_HTML.read_text(encoding="utf-8")
+        bento_html = BENTO_HTML.read_text(encoding="utf-8")
+        minimal_html = MINIMAL_HTML.read_text(encoding="utf-8")
+
+        # Interactive starters must not link blocking md3e-palettes.css
+        for name, html in (("index.html", index_html), ("desktop-bento.html", bento_html)):
+            uncommented = audit_md3e.strip_html_comments(html)
+            self.assertNotIn(
+                'href="../tokens/md3e-palettes.css"',
+                uncommented,
+                f"{name} must not link render-blocking md3e-palettes.css",
+            )
+            self.assertIn(
+                'href="../tokens/md3e-contrast.css" id="md3e-contrast-css" media="(prefers-contrast: more)"',
+                uncommented,
+                f"{name} must link media-gated md3e-contrast.css",
+            )
+            self.assertIn(
+                "applyDynamicSeed(PRESET_SEED_HEX[s], { specVersion: '2025', seedName: s })",
+                html,
+                f"{name} must generate non-purple preset seeds on demand via applyDynamicSeed",
+            )
+
+        # index.html must define explicit light & dark swatch dot rules for all 6 preset seeds
+        for seed in ("purple", "ocean", "emerald", "amber", "rose", "teal"):
+            self.assertIn(f'.seed-swatch[data-seed="{seed}"]', index_html)
+            self.assertIn(f'[data-theme="dark"] .seed-swatch[data-seed="{seed}"]', index_html)
+            self.assertIn(f':root:not([data-theme="light"]) .seed-swatch[data-seed="{seed}"]', index_html)
+
+        # index.html applyContrast must promote md3e-contrast-css media to "all" when medium/high
+        self.assertIn("contrastLink.media = (c === 'medium' || c === 'high') ? 'all' : '(prefers-contrast: more)'", index_html)
+
+        # minimal.html links only its 6 used component CSS files (zero unused component sheets)
+        minimal_uncommented = audit_md3e.strip_html_comments(minimal_html)
+        linked_components = re.findall(r'href="\.\./components/([^"]+)"', minimal_uncommented)
+        self.assertEqual(
+            linked_components,
+            ["button.css", "fab.css", "switch.css", "text-field.css", "dialog.css", "toolbar.css"],
+        )
+
+        # Standalone full bundles remain intact on disk
+        self.assertTrue(PALETTES_CSS.is_file() and PALETTES_CSS.stat().st_size > 500_000)
+        self.assertTrue(COMPONENTS_CSS.is_file() and COMPONENTS_CSS.stat().st_size > 100_000)
+        self.assertTrue(CONTRAST_CSS.is_file() and CONTRAST_CSS.stat().st_size > 90_000)
 
     def test_offline_visual_rendering_and_parity(self) -> None:
         try:

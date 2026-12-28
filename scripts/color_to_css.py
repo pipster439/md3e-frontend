@@ -2153,6 +2153,8 @@ def render_variant_blocks(
     *,
     prefix_sel: str = "",
     include_default_no_attr: bool = False,
+    include_standard: bool = True,
+    include_contrast: bool = True,
 ) -> list[str]:
     """Render light, system-dark, explicit-dark, medium, and high contrast blocks."""
     v_sel = f'{prefix_sel}[data-color-variant="{variant}"]'
@@ -2163,105 +2165,108 @@ def render_variant_blocks(
 
     light_std = generate_scheme(seed_hex, variant, False, 0.0, spec_version)
     dark_std = generate_scheme(seed_hex, variant, True, 0.0, spec_version)
-    light_med = generate_scheme(seed_hex, variant, False, 0.5, spec_version)
-    dark_med = generate_scheme(seed_hex, variant, True, 0.5, spec_version)
-    light_hi = generate_scheme(seed_hex, variant, False, 1.0, spec_version)
-    dark_hi = generate_scheme(seed_hex, variant, True, 1.0, spec_version)
 
     lines: list[str] = []
     lines.append(f"/* Variant: {variant} (seed {seed_hex.upper()}, spec {spec_version}) */")
-    # Light Standard
-    _emit_selector_block(lines, base_sels, light_std)
+    if include_standard:
+        # Light Standard
+        _emit_selector_block(lines, base_sels, light_std)
 
-    # Dark Standard (system + explicit)
-    lines.append("@media (prefers-color-scheme: dark) {")
-    if include_default_no_attr and prefix_sel:
-        sys_sels = f'{prefix_sel}:not([data-color-variant]):where(:not([data-theme="light"])), {v_sel}:where(:not([data-theme="light"]))'
-    elif include_default_no_attr:
-        sys_sels = f':root:where(:not([data-theme="light"])), {v_sel}:where(:not([data-theme="light"]))'
-    else:
-        sys_sels = f'{v_sel}:where(:not([data-theme="light"]))'
-    _emit_selector_block(lines, sys_sels, dark_std, indent="  ")
-    lines.append("}")
+        # Dark Standard (system + explicit)
+        lines.append("@media (prefers-color-scheme: dark) {")
+        if include_default_no_attr and prefix_sel:
+            sys_sels = f'{prefix_sel}:not([data-color-variant]):where(:not([data-theme="light"])), {v_sel}:where(:not([data-theme="light"]))'
+        elif include_default_no_attr:
+            sys_sels = f':root:where(:not([data-theme="light"])), {v_sel}:where(:not([data-theme="light"]))'
+        else:
+            sys_sels = f'{v_sel}:where(:not([data-theme="light"]))'
+        _emit_selector_block(lines, sys_sels, dark_std, indent="  ")
+        lines.append("}")
 
-    exp_sels = (
-        f'{prefix_sel}:not([data-color-variant])[data-theme="dark"], {v_sel}[data-theme="dark"]'
-        if (include_default_no_attr and prefix_sel)
-        else (f'[data-theme="dark"], {v_sel}[data-theme="dark"]' if include_default_no_attr else f'{v_sel}[data-theme="dark"]')
-    )
-    _emit_selector_block(lines, exp_sels, dark_std)
+        exp_sels = (
+            f'{prefix_sel}:not([data-color-variant])[data-theme="dark"], {v_sel}[data-theme="dark"]'
+            if (include_default_no_attr and prefix_sel)
+            else (f'[data-theme="dark"], {v_sel}[data-theme="dark"]' if include_default_no_attr else f'{v_sel}[data-theme="dark"]')
+        )
+        _emit_selector_block(lines, exp_sels, dark_std)
 
-    # Medium Contrast (explicit data-contrast="medium")
-    med_l_sels = (
-        f'{prefix_sel}:not([data-color-variant])[data-contrast="medium"]:not([data-theme="dark"]), {v_sel}[data-contrast="medium"]:not([data-theme="dark"])'
-        if include_default_no_attr
-        else f'{v_sel}[data-contrast="medium"]:not([data-theme="dark"])'
-    )
-    _emit_selector_block(lines, med_l_sels, light_med, diff_from=light_std)
+    if include_contrast:
+        light_med = generate_scheme(seed_hex, variant, False, 0.5, spec_version)
+        dark_med = generate_scheme(seed_hex, variant, True, 0.5, spec_version)
+        light_hi = generate_scheme(seed_hex, variant, False, 1.0, spec_version)
+        dark_hi = generate_scheme(seed_hex, variant, True, 1.0, spec_version)
 
-    lines.append("@media (prefers-color-scheme: dark) {")
-    med_sys_sels = (
-        f'{prefix_sel}:not([data-color-variant])[data-contrast="medium"]:not([data-theme="light"]), {v_sel}[data-contrast="medium"]:not([data-theme="light"])'
-        if include_default_no_attr
-        else f'{v_sel}[data-contrast="medium"]:not([data-theme="light"])'
-    )
-    _emit_selector_block(lines, med_sys_sels, dark_med, indent="  ", diff_from=dark_std)
-    lines.append("}")
+        # Medium Contrast (explicit data-contrast="medium")
+        med_l_sels = (
+            f'{prefix_sel}:not([data-color-variant])[data-contrast="medium"]:not([data-theme="dark"]), {v_sel}[data-contrast="medium"]:not([data-theme="dark"])'
+            if include_default_no_attr
+            else f'{v_sel}[data-contrast="medium"]:not([data-theme="dark"])'
+        )
+        _emit_selector_block(lines, med_l_sels, light_med, diff_from=light_std)
 
-    med_exp_sels = (
-        f'{prefix_sel}:not([data-color-variant])[data-theme="dark"][data-contrast="medium"], {v_sel}[data-theme="dark"][data-contrast="medium"]'
-        if include_default_no_attr
-        else f'{v_sel}[data-theme="dark"][data-contrast="medium"]'
-    )
-    _emit_selector_block(lines, med_exp_sels, dark_med, diff_from=dark_std)
+        lines.append("@media (prefers-color-scheme: dark) {")
+        med_sys_sels = (
+            f'{prefix_sel}:not([data-color-variant])[data-contrast="medium"]:not([data-theme="light"]), {v_sel}[data-contrast="medium"]:not([data-theme="light"])'
+            if include_default_no_attr
+            else f'{v_sel}[data-contrast="medium"]:not([data-theme="light"])'
+        )
+        _emit_selector_block(lines, med_sys_sels, dark_med, indent="  ", diff_from=dark_std)
+        lines.append("}")
 
-    # High Contrast (explicit data-contrast="high" + @media (prefers-contrast: more))
-    hi_l_sels = (
-        f'{prefix_sel}:not([data-color-variant])[data-contrast="high"]:not([data-theme="dark"]), {v_sel}[data-contrast="high"]:not([data-theme="dark"])'
-        if include_default_no_attr
-        else f'{v_sel}[data-contrast="high"]:not([data-theme="dark"])'
-    )
-    _emit_selector_block(lines, hi_l_sels, light_hi, diff_from=light_std)
+        med_exp_sels = (
+            f'{prefix_sel}:not([data-color-variant])[data-theme="dark"][data-contrast="medium"], {v_sel}[data-theme="dark"][data-contrast="medium"]'
+            if include_default_no_attr
+            else f'{v_sel}[data-theme="dark"][data-contrast="medium"]'
+        )
+        _emit_selector_block(lines, med_exp_sels, dark_med, diff_from=dark_std)
 
-    lines.append("@media (prefers-color-scheme: dark) {")
-    hi_sys_sels = (
-        f'{prefix_sel}:not([data-color-variant])[data-contrast="high"]:not([data-theme="light"]), {v_sel}[data-contrast="high"]:not([data-theme="light"])'
-        if include_default_no_attr
-        else f'{v_sel}[data-contrast="high"]:not([data-theme="light"])'
-    )
-    _emit_selector_block(lines, hi_sys_sels, dark_hi, indent="  ", diff_from=dark_std)
-    lines.append("}")
+        # High Contrast (explicit data-contrast="high" + @media (prefers-contrast: more))
+        hi_l_sels = (
+            f'{prefix_sel}:not([data-color-variant])[data-contrast="high"]:not([data-theme="dark"]), {v_sel}[data-contrast="high"]:not([data-theme="dark"])'
+            if include_default_no_attr
+            else f'{v_sel}[data-contrast="high"]:not([data-theme="dark"])'
+        )
+        _emit_selector_block(lines, hi_l_sels, light_hi, diff_from=light_std)
 
-    hi_exp_sels = (
-        f'{prefix_sel}:not([data-color-variant])[data-theme="dark"][data-contrast="high"], {v_sel}[data-theme="dark"][data-contrast="high"]'
-        if include_default_no_attr
-        else f'{v_sel}[data-theme="dark"][data-contrast="high"]'
-    )
-    _emit_selector_block(lines, hi_exp_sels, dark_hi, diff_from=dark_std)
+        lines.append("@media (prefers-color-scheme: dark) {")
+        hi_sys_sels = (
+            f'{prefix_sel}:not([data-color-variant])[data-contrast="high"]:not([data-theme="light"]), {v_sel}[data-contrast="high"]:not([data-theme="light"])'
+            if include_default_no_attr
+            else f'{v_sel}[data-contrast="high"]:not([data-theme="light"])'
+        )
+        _emit_selector_block(lines, hi_sys_sels, dark_hi, indent="  ", diff_from=dark_std)
+        lines.append("}")
 
-    # OS prefers-contrast: more (honour explicit [data-contrast="medium"] if set)
-    lines.append("@media (prefers-contrast: more) {")
-    os_hi_l = (
-        f'{prefix_sel}:not([data-color-variant]):where(:not([data-theme="dark"]):not([data-contrast="medium"])), {v_sel}:where(:not([data-theme="dark"]):not([data-contrast="medium"]))'
-        if include_default_no_attr
-        else f'{v_sel}:where(:not([data-theme="dark"]):not([data-contrast="medium"]))'
-    )
-    _emit_selector_block(lines, os_hi_l, light_hi, indent="  ", diff_from=light_std)
-    lines.append("  @media (prefers-color-scheme: dark) {")
-    os_hi_sd = (
-        f'{prefix_sel}:not([data-color-variant]):where(:not([data-theme="light"]):not([data-contrast="medium"])), {v_sel}:where(:not([data-theme="light"]):not([data-contrast="medium"]))'
-        if include_default_no_attr
-        else f'{v_sel}:where(:not([data-theme="light"]):not([data-contrast="medium"]))'
-    )
-    _emit_selector_block(lines, os_hi_sd, dark_hi, indent="    ", diff_from=dark_std)
-    lines.append("  }")
-    os_hi_ed = (
-        f'{prefix_sel}:not([data-color-variant])[data-theme="dark"]:where(:not([data-contrast="medium"])), {v_sel}[data-theme="dark"]:where(:not([data-contrast="medium"]))'
-        if include_default_no_attr
-        else f'{v_sel}[data-theme="dark"]:where(:not([data-contrast="medium"]))'
-    )
-    _emit_selector_block(lines, os_hi_ed, dark_hi, indent="  ", diff_from=dark_std)
-    lines.append("}")
+        hi_exp_sels = (
+            f'{prefix_sel}:not([data-color-variant])[data-theme="dark"][data-contrast="high"], {v_sel}[data-theme="dark"][data-contrast="high"]'
+            if include_default_no_attr
+            else f'{v_sel}[data-theme="dark"][data-contrast="high"]'
+        )
+        _emit_selector_block(lines, hi_exp_sels, dark_hi, diff_from=dark_std)
+
+        # OS prefers-contrast: more (honour explicit [data-contrast="medium"] if set)
+        lines.append("@media (prefers-contrast: more) {")
+        os_hi_l = (
+            f'{prefix_sel}:not([data-color-variant]):where(:not([data-theme="dark"]):not([data-contrast="medium"])), {v_sel}:where(:not([data-theme="dark"]):not([data-contrast="medium"]))'
+            if include_default_no_attr
+            else f'{v_sel}:where(:not([data-theme="dark"]):not([data-contrast="medium"]))'
+        )
+        _emit_selector_block(lines, os_hi_l, light_hi, indent="  ", diff_from=light_std)
+        lines.append("  @media (prefers-color-scheme: dark) {")
+        os_hi_sd = (
+            f'{prefix_sel}:not([data-color-variant]):where(:not([data-theme="light"]):not([data-contrast="medium"])), {v_sel}:where(:not([data-theme="light"]):not([data-contrast="medium"]))'
+            if include_default_no_attr
+            else f'{v_sel}:where(:not([data-theme="light"]):not([data-contrast="medium"]))'
+        )
+        _emit_selector_block(lines, os_hi_sd, dark_hi, indent="    ", diff_from=dark_std)
+        lines.append("  }")
+        os_hi_ed = (
+            f'{prefix_sel}:not([data-color-variant])[data-theme="dark"]:where(:not([data-contrast="medium"])), {v_sel}[data-theme="dark"]:where(:not([data-contrast="medium"]))'
+            if include_default_no_attr
+            else f'{v_sel}[data-theme="dark"]:where(:not([data-contrast="medium"]))'
+        )
+        _emit_selector_block(lines, os_hi_ed, dark_hi, indent="  ", diff_from=dark_std)
+        lines.append("}")
     lines.append("")
     return lines
 
@@ -2326,7 +2331,7 @@ def render_standalone_css(
 
 
 def render_base_variants_css(spec_version: str = "2025") -> str:
-    """Render SPEC_2025 variant overrides for baseline purple (#6750A4)."""
+    """Render standard SPEC_2025 variant overrides for baseline purple (#6750A4)."""
     lines: list[str] = []
     for variant in UI_VARIANTS:
         lines.extend(
@@ -2336,6 +2341,26 @@ def render_base_variants_css(spec_version: str = "2025") -> str:
                 spec_version=spec_version,
                 prefix_sel="",
                 include_default_no_attr=False,
+                include_standard=True,
+                include_contrast=False,
+            )
+        )
+    return "\n".join(lines).rstrip()
+
+
+def render_base_contrast_variants_css(spec_version: str = "2025") -> str:
+    """Render medium/high/OS-contrast SPEC_2025 variant overrides for baseline purple (#6750A4)."""
+    lines: list[str] = []
+    for variant in UI_VARIANTS:
+        lines.extend(
+            render_variant_blocks(
+                PRESET_SEEDS["purple"],
+                variant,
+                spec_version=spec_version,
+                prefix_sel="",
+                include_default_no_attr=False,
+                include_standard=False,
+                include_contrast=True,
             )
         )
     return "\n".join(lines).rstrip()
@@ -2353,6 +2378,20 @@ def sync_base_variants_in_tokens(tokens_path: pathlib.Path, spec_version: str = 
     generated = render_base_variants_css(spec_version=spec_version)
     new_content = f"{prefix}{start_marker}\n{generated}\n{end_marker}{suffix}"
     tokens_path.write_text(new_content, encoding="utf-8")
+
+
+def sync_base_contrast_variants_in_file(contrast_path: pathlib.Path, spec_version: str = "2025") -> None:
+    """Update the generated baseline contrast variants section inside md3e-contrast.css."""
+    start_marker = "/* === BEGIN GENERATED BASELINE CONTRAST VARIANTS === */"
+    end_marker = "/* === END GENERATED BASELINE CONTRAST VARIANTS === */"
+    content = contrast_path.read_text(encoding="utf-8")
+    if start_marker not in content or end_marker not in content:
+        raise ValueError(f"Markers not found in {contrast_path}")
+    prefix, rest = content.split(start_marker, 1)
+    _, suffix = rest.split(end_marker, 1)
+    generated = render_base_contrast_variants_css(spec_version=spec_version)
+    new_content = f"{prefix}{start_marker}\n{generated}\n{end_marker}{suffix}"
+    contrast_path.write_text(new_content, encoding="utf-8")
 
 
 def render_presets_css(spec_version: str = "2025") -> str:
@@ -2407,12 +2446,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--emit-css", metavar="PATH", help="Write standalone brand token CSS to PATH")
     parser.add_argument("--emit-presets", metavar="PATH", help="Write multi-seed presets CSS to PATH")
     parser.add_argument("--sync-base-variants", metavar="PATH", help="Update baseline variant blocks inside md3e-tokens.css")
+    parser.add_argument("--sync-base-contrast", metavar="PATH", help="Update baseline contrast variant blocks inside md3e-contrast.css")
     args = parser.parse_args(argv)
 
     if args.sync_base_variants:
         tok_path = pathlib.Path(args.sync_base_variants)
         sync_base_variants_in_tokens(tok_path, spec_version=args.spec)
         print(f"synced baseline variants in {tok_path}")
+        return 0
+
+    if args.sync_base_contrast:
+        contrast_path = pathlib.Path(args.sync_base_contrast)
+        sync_base_contrast_variants_in_file(contrast_path, spec_version=args.spec)
+        print(f"synced baseline contrast variants in {contrast_path}")
         return 0
 
     if args.emit_presets:
