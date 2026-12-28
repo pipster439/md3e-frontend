@@ -26,6 +26,7 @@ import shapes_to_css  # noqa: E402
 import spring_to_css  # noqa: E402
 
 TOKENS_CSS = ROOT_DIR / "assets" / "tokens" / "md3e-tokens.css"
+CONTRAST_CSS = ROOT_DIR / "assets" / "tokens" / "md3e-contrast.css"
 PALETTES_CSS = ROOT_DIR / "assets" / "tokens" / "md3e-palettes.css"
 SHAPES_CSS = ROOT_DIR / "assets" / "tokens" / "md3e-shapes.css"
 MOTION_CSS = ROOT_DIR / "assets" / "tokens" / "md3e-motion.css"
@@ -157,6 +158,13 @@ class ColorGeneratorTests(unittest.TestCase):
         self.assertEqual(PALETTES_CSS.read_text(encoding="utf-8"), color_to_css.render_presets_css())
         tokens_css = TOKENS_CSS.read_text(encoding="utf-8")
         self.assertIn(color_to_css.render_base_variants_css(), tokens_css)
+        self.assertNotRegex(
+            tokens_css,
+            r'\[data-contrast="(?:medium|high)"\][^{]*\{[^}]*--md-sys-color-[a-z0-9-]+\s*:',
+            "md3e-tokens.css should not contain contrast colour token override blocks",
+        )
+        contrast_css = CONTRAST_CSS.read_text(encoding="utf-8")
+        self.assertIn(color_to_css.render_base_contrast_variants_css(), contrast_css)
 
 
 class ShapeTokenTests(unittest.TestCase):
@@ -217,37 +225,39 @@ class ContrastTokenTests(unittest.TestCase):
             **cls.explicit_dark,
             **extract_var_block(gen_section, r'\[data-color-variant="vibrant"\]\[data-theme="dark"\]\s*\{'),
         }
+        cls.contrast_css = CONTRAST_CSS.read_text(encoding="utf-8")
+        contrast_base = cls.contrast_css.split("/* === BEGIN GENERATED BASELINE CONTRAST VARIANTS === */", 1)[0]
         seed_guard = r':where\(:not\(\[data-color-variant\]\)\):where\(:not\(\[data-seed\]\),\s*\[data-seed="purple"\]\)'
         cls.med_light = {
             **cls.light,
             **extract_var_block(
-                base_only,
+                contrast_base,
                 rf'\[data-contrast="medium"\]{seed_guard}:not\(\[data-theme="dark"\]\)\s*\{{',
             ),
         }
         cls.med_dark = {
             **cls.explicit_dark,
             **extract_var_block(
-                base_only,
+                contrast_base,
                 rf'\[data-theme="dark"\]\[data-contrast="medium"\]{seed_guard}\s*\{{',
             ),
         }
         cls.hc_light = {
             **cls.light,
             **extract_var_block(
-                base_only,
+                contrast_base,
                 rf'\[data-contrast="high"\]{seed_guard}:not\(\[data-theme="dark"\]\)\s*\{{',
             ),
         }
         cls.hc_dark = {
             **cls.explicit_dark,
             **extract_var_block(
-                base_only,
+                contrast_base,
                 rf'\[data-theme="dark"\]\[data-contrast="high"\]{seed_guard}\s*\{{',
             ),
         }
 
-        hc_media = base_only.rsplit("@media (prefers-contrast: more)", 1)[1]
+        hc_media = contrast_base.rsplit("@media (prefers-contrast: more)", 1)[1]
         cls.hc_media_light = {
             **cls.light,
             **extract_var_block(
@@ -664,7 +674,7 @@ class AuditorTests(unittest.TestCase):
 
     def test_shipped_assets_and_all_22_markdown_docs_pass_compliance(self) -> None:
         reports, scanned = audit_md3e.audit([str(ROOT_DIR / "assets")], [], mode="strict")
-        self.assertEqual(scanned, 33)
+        self.assertEqual(scanned, 34)
         self.assertEqual(reports, [], f"Unexpected strict asset findings: {reports}")
 
         for bento_mode in ("desktop-bento", "personal-studio"):
@@ -1102,6 +1112,257 @@ console.log(JSON.stringify({ cands: ext.candidates.map((c) => c.hex), schemes })
         self.assertIn('id="md3e-color-popover"', html)
         self.assertIn('command="toggle-popover"', html)
         self.assertIn('id="hct-plane-canvas"', html)
+
+    def test_js_tone_search_and_scheme_cache_parity_and_call_counts(self) -> None:
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node runtime unavailable")
+
+        js_driver = r"""
+import { readFileSync } from 'node:fs';
+import { Hct, generateScheme } from './assets/tokens/md3e-dynamic-color.js';
+
+const src = readFileSync('./assets/tokens/md3e-dynamic-color.js', 'utf8');
+const instSrc = src
+  .replace('if (cached) return cached;', 'if (cached) return cached; __counts.schemeExecs++;')
+  .replace('const y = yFromLstar(tone);', '__counts.hctSolves++; const y = yFromLstar(tone);')
+  + '\nexport const __counts = { schemeExecs: 0, hctSolves: 0 }; export { findBestToneForChroma as _findBestToneForChroma, BEST_TONE_CACHE as _BEST_TONE_CACHE };';
+
+const mod = await import('data:text/javascript;base64,' + Buffer.from(instSrc).toString('base64'));
+
+function refLinear(hue, chroma, tone, dec) {
+  let ans = tone;
+  let best = Hct.fromHct(hue, chroma, ans);
+  while (best.chroma < chroma) {
+    if (tone < 0 || tone > 100) break;
+    tone += dec ? -1.0 : 1.0;
+    const cand = Hct.fromHct(hue, chroma, tone);
+    if (best.chroma < cand.chroma) {
+      best = cand;
+      ans = tone;
+    }
+  }
+  return ans;
+}
+
+const chromas = [0, 1.4, 8, 16, 24, 32, 48, 56, 74, 100, 140];
+let mismatches = 0;
+for (let h = 0; h < 360; h++) {
+  for (const c of chromas) {
+    for (const [start, dec] of [[100.0, true], [0.0, false]]) {
+      mod._BEST_TONE_CACHE.clear();
+      const got = mod._findBestToneForChroma(h, c, start, dec);
+      const exp = refLinear(h, c, start, dec);
+      if (got !== exp) mismatches++;
+    }
+  }
+}
+
+// Verify bounded cache size (max 512 entries)
+mod._BEST_TONE_CACHE.clear();
+for (let h = 0; h < 360; h++) {
+  mod._findBestToneForChroma(h, 48, 100.0, true);
+  mod._findBestToneForChroma(h, 48, 0.0, false);
+}
+const cacheSizeAfter720 = mod._BEST_TONE_CACHE.size;
+
+// Verify call-count bounds on cold cache
+mod._BEST_TONE_CACHE.clear();
+mod.__counts.schemeExecs = 0;
+mod.__counts.hctSolves = 0;
+mod.renderCustomSeedCss('#6750A4');
+const customCounts = { ...mod.__counts };
+
+mod._BEST_TONE_CACHE.clear();
+mod.__counts.schemeExecs = 0;
+mod.__counts.hctSolves = 0;
+mod.renderStandaloneCss('#6750A4', { variant: 'expressive' });
+const standaloneCounts = { ...mod.__counts };
+
+// Expanded parity across all 5 UI_VARIANTS + fidelity
+const schemes = {};
+for (const seed of ['#6750A4', '#E6B800']) {
+  for (const variant of ['tonal-spot', 'expressive', 'vibrant', 'neutral', 'monochrome', 'fidelity']) {
+    for (const isDark of [false, true]) {
+      for (const contrastLevel of [0.0, 0.5, 1.0]) {
+        schemes[`${seed}|${variant}|${isDark}|${contrastLevel}`] = generateScheme(seed, { variant, isDark, contrastLevel });
+      }
+    }
+  }
+}
+
+console.log(JSON.stringify({ mismatches, cacheSizeAfter720, customCounts, standaloneCounts, schemes }));
+"""
+        raw = subprocess.check_output(
+            [node_bin, "--input-type=module", "-e", js_driver],
+            cwd=str(ROOT_DIR),
+            text=True,
+        )
+        out = json.loads(raw)
+        self.assertEqual(out["mismatches"], 0, "findBestToneForChroma diverged from linear scan")
+        self.assertLessEqual(out["cacheSizeAfter720"], 512)
+        self.assertEqual(out["customCounts"]["schemeExecs"], 30)
+        self.assertLess(out["customCounts"]["hctSolves"], 2500)
+        self.assertEqual(out["standaloneCounts"]["schemeExecs"], 6)
+
+        for key, js_roles in out["schemes"].items():
+            seed, variant, is_dark_str, level_str = key.split("|")
+            py_roles = color_to_css.generate_scheme(
+                seed,
+                variant=variant,
+                is_dark=(is_dark_str == "true"),
+                contrast_level=float(level_str),
+                spec_version="2025",
+            )
+            self.assertEqual(js_roles, py_roles, f"Mismatch on {key}")
+
+    def test_js_quantize_wsmeans_parity_128x128_and_edge_cases(self) -> None:
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node runtime unavailable")
+
+        # Build 128x128 multi-color RGBA buffer and low-color edge-case buffer in Python
+        rgba_128 = bytearray(128 * 128 * 4)
+        for y in range(128):
+            for x in range(128):
+                i = (y * 128 + x) * 4
+                rgba_128[i] = (x * 7 + y * 3) & 255
+                rgba_128[i + 1] = (x * 5 + y * 11) & 255
+                rgba_128[i + 2] = (x * 13 + y * 2) & 255
+                rgba_128[i + 3] = 255
+
+        rgba_low = bytearray(16 * 4)
+        for p in range(16):
+            i = p * 4
+            if p < 10:
+                rgba_low[i:i + 4] = bytes([216, 67, 21, 255])
+            else:
+                rgba_low[i:i + 4] = bytes([0, 106, 106, 255])
+
+        py_128 = [c["hex"] for c in color_to_css.extract_seeds_from_rgba(bytes(rgba_128))]
+        py_low = [c["hex"] for c in color_to_css.extract_seeds_from_rgba(bytes(rgba_low))]
+        py_empty = [c["hex"] for c in color_to_css.extract_seeds_from_rgba(b"")]
+
+        js_driver = r"""
+import { extractSeedsFromRgba, quantizeCelebi } from './assets/tokens/md3e-dynamic-color.js';
+
+const rgba128 = new Uint8Array(128 * 128 * 4);
+for (let y = 0; y < 128; y++) {
+  for (let x = 0; x < 128; x++) {
+    const i = (y * 128 + x) * 4;
+    rgba128[i] = (x * 7 + y * 3) & 255;
+    rgba128[i + 1] = (x * 5 + y * 11) & 255;
+    rgba128[i + 2] = (x * 13 + y * 2) & 255;
+    rgba128[i + 3] = 255;
+  }
+}
+
+const rgbaLow = new Uint8Array(16 * 4);
+for (let p = 0; p < 16; p++) {
+  const i = p * 4;
+  if (p < 10) { rgbaLow[i] = 216; rgbaLow[i + 1] = 67; rgbaLow[i + 2] = 21; rgbaLow[i + 3] = 255; }
+  else { rgbaLow[i] = 0; rgbaLow[i + 1] = 106; rgbaLow[i + 2] = 106; rgbaLow[i + 3] = 255; }
+}
+
+const r128 = extractSeedsFromRgba(rgba128).candidates.map((c) => c.hex);
+const rLow = extractSeedsFromRgba(rgbaLow).candidates.map((c) => c.hex);
+const rEmpty = extractSeedsFromRgba(new Uint8Array(0)).candidates.map((c) => c.hex);
+const qEmptySize = quantizeCelebi([]).size;
+console.log(JSON.stringify({ r128, rLow, rEmpty, qEmptySize }));
+"""
+        raw = subprocess.check_output(
+            [node_bin, "--input-type=module", "-e", js_driver],
+            cwd=str(ROOT_DIR),
+            text=True,
+        )
+        out = json.loads(raw)
+        self.assertEqual(out["r128"], py_128)
+        self.assertEqual(out["rLow"], py_low)
+        self.assertEqual(out["rEmpty"], py_empty)
+        self.assertEqual(out["qEmptySize"], 0)
+
+    def test_js_css_interpolation_validation_blocks_injection(self) -> None:
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node runtime unavailable")
+
+        js_driver = r"""
+import {
+  generateScheme,
+  renderCustomSeedCss,
+  renderStandaloneCss,
+  applyDynamicSeed,
+} from './assets/tokens/md3e-dynamic-color.js';
+
+const canary = 'body{--md3e-canary:1}';
+const results = { rejected: 0, totalInvalid: 0, validOk: true };
+
+const invalidCalls = [
+  () => renderCustomSeedCss('#6750A4', { specVersion: '2025', seedName: `x"]{} ${canary} [data-seed="y` }),
+  () => applyDynamicSeed('#6750A4', { root: null, specVersion: '2025', seedName: `x"]{} ${canary} [data-seed="y` }),
+  () => renderCustomSeedCss('#6750A4', { seedName: '' }),
+  () => renderCustomSeedCss('#6750A4', { seedName: null }),
+  () => renderCustomSeedCss('#6750A4', { seedName: 123 }),
+  () => renderCustomSeedCss('#6750A4', { seedName: { toString: () => 'custom' } }),
+  () => renderCustomSeedCss('#6750A4', { seedName: 'bad space' }),
+  () => renderCustomSeedCss('#6750A4', { seedName: 'a'.repeat(65) }),
+  () => renderStandaloneCss('#6750A4', { variant: 'expressive', specVersion: `2025 */ ${canary} /*` }),
+  () => renderCustomSeedCss('#6750A4', { specVersion: `2025 */ ${canary} /*` }),
+  () => applyDynamicSeed('#6750A4', { root: null, specVersion: `2025 */ ${canary} /*` }),
+  () => generateScheme('#6750A4', { specVersion: '2026' }),
+  () => generateScheme('#6750A4', { specVersion: null }),
+  () => generateScheme('#6750A4', { specVersion: 2025 }),
+  () => generateScheme('#6750A4', { specVersion: { toString: () => '2025' } }),
+];
+
+for (const fn of invalidCalls) {
+  results.totalInvalid++;
+  try {
+    fn();
+  } catch {
+    results.rejected++;
+  }
+}
+
+const cssDefault = renderCustomSeedCss('#6750A4');
+const cssSlug = renderCustomSeedCss('#6750A4', { specVersion: '2021', seedName: 'brand-primary_1' });
+const cssStandalone = renderStandaloneCss('#6750A4', { variant: 'expressive', specVersion: '2025' });
+if (!cssDefault.includes('[data-seed="custom"]') || !cssSlug.includes('[data-seed="brand-primary_1"]') || !cssStandalone.includes('Spec 2025')) {
+  results.validOk = false;
+}
+
+console.log(JSON.stringify(results));
+"""
+        raw = subprocess.check_output(
+            [node_bin, "--input-type=module", "-e", js_driver],
+            cwd=str(ROOT_DIR),
+            text=True,
+        )
+        out = json.loads(raw)
+        self.assertEqual(out["rejected"], out["totalInvalid"])
+        self.assertTrue(out["validOk"])
+
+    def test_starter_hct_picker_coalescing_and_no_dom_probes(self) -> None:
+        html = STARTER_HTML.read_text(encoding="utf-8")
+        # resolveTokenHex should read rootStyles.getPropertyValue without creating temporary DOM spans
+        m_resolve = re.search(r"function resolveTokenHex\([^\n]*\)\s*\{[^}]*\}", html)
+        self.assertIsNotNone(m_resolve)
+        self.assertNotIn("createElement", m_resolve.group(0))
+        self.assertNotIn("appendChild", m_resolve.group(0))
+        self.assertIn("getPropertyValue", m_resolve.group(0))
+
+        # refreshSwatches should call getComputedStyle(root) once and support updateExport option
+        m_refresh = re.search(r"function refreshSwatches\([^)]*\)\s*\{.*?\n  \}", html, re.S)
+        self.assertIsNotNone(m_refresh)
+        self.assertIn("const rootStyles = getComputedStyle(root);", m_refresh.group(0))
+        self.assertIn("if (updateExport) updateExportCss();", m_refresh.group(0))
+
+        # Drag coalescing, commit hooks, and ImageData buffer reuse
+        self.assertIn("requestAnimationFrame(flushPendingHctDragFrame)", html)
+        self.assertIn("slider.addEventListener('change', commitHctDrag)", html)
+        self.assertIn("hctPlaneWrap.addEventListener('pointerup', commitHctDrag)", html)
+        self.assertIn("hctPlaneWrap.addEventListener('pointercancel', commitHctDrag)", html)
+        self.assertIn("let hctPlaneImgData = null;", html)
 
 
 class PhaseFourAndDesktopBentoTests(unittest.TestCase):
@@ -1632,7 +1893,7 @@ class RootCauseAndPersonalStudioTests(unittest.TestCase):
     <article class="card bento-card--hero">
       <div class="wave"></div>
       <svg class="sparkline" viewBox="0 0 100 20" aria-hidden="true"></svg>
-      <div class="wrap"><button type="button" class="md3e-shape md3e-shape-sunny" aria-label="Morph">Go</button></div>
+      <div class="wrap"><button type="button" class="md3e-shape md3e-shape-sunny" aria-label="Go — Morph">Go</button></div>
     </article>
     <dialog class="studio-cmd-dialog md3e-blur-surface-highest" id="studio-cmd-dialog" aria-labelledby="cmd-t" closedby="any">
       <h2 id="cmd-t">Commands</h2>
@@ -2775,7 +3036,10 @@ console.log(JSON.stringify({ postStopCalls, pressedAfterKeyboardClick, remaining
         # T4 / T4.5: Minimal starter, integration guide, README accuracy & zero broken paths
         minimal_text = MINIMAL_HTML.read_text(encoding="utf-8")
         self.assertIn("../tokens/md3e-tokens.css", minimal_text)
-        self.assertIn("../components/md3e-components.css", minimal_text)
+        self.assertIn('../tokens/md3e-contrast.css" media="(prefers-contrast: more)"', minimal_text)
+        self.assertNotIn("../components/md3e-components.css", minimal_text)
+        for comp_css in ("button.css", "fab.css", "switch.css", "text-field.css", "dialog.css", "toolbar.css"):
+            self.assertIn(f"../components/{comp_css}", minimal_text)
         min_reports, min_scanned = audit_md3e.audit([str(MINIMAL_HTML)], [], mode="strict")
         self.assertEqual(min_scanned, 1)
         self.assertEqual(min_reports, [], f"minimal.html failed strict audit: {min_reports}")
@@ -2980,6 +3244,52 @@ console.log(JSON.stringify({
         self.assertLessEqual(out["maxRapid150Cubics"], 160, f"Rapid 150ms retargets grew unbounded: {out}")
         self.assertLessEqual(out["maxMidFlightCubics"], 160, f"Mid-flight retargets grew unbounded: {out}")
 
+    def test_starter_css_splitting_and_on_demand_preset_seeds(self) -> None:
+        index_html = STARTER_HTML.read_text(encoding="utf-8")
+        bento_html = BENTO_HTML.read_text(encoding="utf-8")
+        minimal_html = MINIMAL_HTML.read_text(encoding="utf-8")
+
+        # Interactive starters must not link blocking md3e-palettes.css
+        for name, html in (("index.html", index_html), ("desktop-bento.html", bento_html)):
+            uncommented = audit_md3e.strip_html_comments(html)
+            self.assertNotIn(
+                'href="../tokens/md3e-palettes.css"',
+                uncommented,
+                f"{name} must not link render-blocking md3e-palettes.css",
+            )
+            self.assertIn(
+                'href="../tokens/md3e-contrast.css" id="md3e-contrast-css" media="(prefers-contrast: more)"',
+                uncommented,
+                f"{name} must link media-gated md3e-contrast.css",
+            )
+            self.assertIn(
+                "applyDynamicSeed(PRESET_SEED_HEX[s], { specVersion: '2025', seedName: s })",
+                html,
+                f"{name} must generate non-purple preset seeds on demand via applyDynamicSeed",
+            )
+
+        # index.html must define explicit light & dark swatch dot rules for all 6 preset seeds
+        for seed in ("purple", "ocean", "emerald", "amber", "rose", "teal"):
+            self.assertIn(f'.seed-swatch[data-seed="{seed}"]', index_html)
+            self.assertIn(f'[data-theme="dark"] .seed-swatch[data-seed="{seed}"]', index_html)
+            self.assertIn(f':root:not([data-theme="light"]) .seed-swatch[data-seed="{seed}"]', index_html)
+
+        # index.html applyContrast must promote md3e-contrast-css media to "all" when medium/high
+        self.assertIn("contrastLink.media = (c === 'medium' || c === 'high') ? 'all' : '(prefers-contrast: more)'", index_html)
+
+        # minimal.html links only its 6 used component CSS files (zero unused component sheets)
+        minimal_uncommented = audit_md3e.strip_html_comments(minimal_html)
+        linked_components = re.findall(r'href="\.\./components/([^"]+)"', minimal_uncommented)
+        self.assertEqual(
+            linked_components,
+            ["button.css", "fab.css", "switch.css", "text-field.css", "dialog.css", "toolbar.css"],
+        )
+
+        # Standalone full bundles remain intact on disk
+        self.assertTrue(PALETTES_CSS.is_file() and PALETTES_CSS.stat().st_size > 500_000)
+        self.assertTrue(COMPONENTS_CSS.is_file() and COMPONENTS_CSS.stat().st_size > 100_000)
+        self.assertTrue(CONTRAST_CSS.is_file() and CONTRAST_CSS.stat().st_size > 90_000)
+
     def test_offline_visual_rendering_and_parity(self) -> None:
         try:
             import verify_visual  # noqa: E402
@@ -2993,6 +3303,490 @@ console.log(JSON.stringify({
                 self.skipTest(f"No Chromium browser available for visual verification: {exc}")
         failures = [f"{r.name}: {r.detail}" for r in results if not r.passed]
         self.assertTrue(passed, f"Offline visual verification failures: {failures}")
+
+    def test_md3e030_label_in_name_auditor_rule(self) -> None:
+        sample_html = """<!doctype html>
+<html lang="en">
+<body>
+  <button type="button" aria-label="Tune — Toggle Studio Co-Tuning Drawer">Tune</button>
+  <button type="button">Copy CSS</button>
+  <button type="button" aria-label="Close dialog"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+  <button type="button" aria-label="Inspector — Toggle panel"><span>Inspector</span><kbd aria-hidden="true">Alt+]</kbd></button>
+  <button type="button" aria-label="Toggle compact density">Standard</button>
+  <a href="./index.html" aria-label="Open Showcase">Universal Spec</a>
+</body>
+</html>"""
+        findings = [
+            f for f in audit_md3e.Checker(pathlib.Path("label_in_name.html"), mode="strict").run(sample_html)
+            if f.code == "MD3E030"
+        ]
+        self.assertEqual(len(findings), 2, f"Expected 2 MD3E030 findings, got: {findings}")
+        self.assertEqual(findings[0].severity, "error")
+        self.assertIn("Standard", findings[0].message)
+        self.assertIn("Universal Spec", findings[1].message)
+
+        # Starter pages must pass with zero MD3E030 findings
+        for starter_path in (STARTER_HTML, BENTO_HTML, ROOT_DIR / "assets" / "starter" / "minimal.html"):
+            starter_m030 = [
+                f for f in audit_md3e.Checker(starter_path, mode="strict").run(starter_path.read_text(encoding="utf-8"))
+                if f.code == "MD3E030"
+            ]
+            self.assertEqual(starter_m030, [], f"{starter_path.name} has MD3E030 violations: {starter_m030}")
+
+    def test_shared_aria_helpers_and_starter_a11y_contracts(self) -> None:
+        # 1. Verify shared ARIA helpers in md3e-studio.js via Node.js
+        node_bin = shutil.which("node")
+        if node_bin:
+            js_driver = r"""
+import { syncAriaToggleState, createPoliteAnnouncer } from './assets/tokens/md3e-studio.js';
+
+function makeEl(role = null) {
+  const attrs = new Map();
+  if (role) attrs.set('role', role);
+  return {
+    attrs,
+    textContent: '',
+    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    removeAttribute(k) { attrs.delete(k); },
+  };
+}
+
+const sw = makeEl('switch');
+sw.setAttribute('aria-pressed', 'true');
+syncAriaToggleState(sw, false);
+const btn = makeEl(null);
+syncAriaToggleState(btn, true);
+
+const statusEl = makeEl('status');
+const immediateAnn = createPoliteAnnouncer(statusEl);
+immediateAnn.announce('No commands matching "zzz"');
+const afterImmediate = statusEl.textContent;
+immediateAnn.clear();
+const afterClear = statusEl.textContent;
+
+const debouncedEl = makeEl('status');
+const debouncedAnn = createPoliteAnnouncer(debouncedEl, { debounceMs: 25 });
+debouncedAnn.announce('Showing 2 of 5 cluster nodes');
+const beforeDebounce = debouncedEl.textContent;
+await new Promise((r) => setTimeout(r, 45));
+const afterDebounce = debouncedEl.textContent;
+debouncedAnn.destroy();
+
+console.log(JSON.stringify({
+  swChecked: sw.getAttribute('aria-checked'),
+  swPressed: sw.getAttribute('aria-pressed'),
+  btnPressed: btn.getAttribute('aria-pressed'),
+  btnChecked: btn.getAttribute('aria-checked'),
+  afterImmediate,
+  afterClear,
+  beforeDebounce,
+  afterDebounce,
+}));
+"""
+            raw = subprocess.check_output(
+                [node_bin, "--input-type=module", "-e", js_driver],
+                cwd=str(ROOT_DIR),
+                text=True,
+            )
+            res = json.loads(raw)
+            self.assertEqual(res["swChecked"], "false")
+            self.assertIsNone(res["swPressed"])
+            self.assertEqual(res["btnPressed"], "true")
+            self.assertIsNone(res["btnChecked"])
+            self.assertEqual(res["afterImmediate"], 'No commands matching "zzz"')
+            self.assertEqual(res["afterClear"], "")
+            self.assertEqual(res["beforeDebounce"], "")
+            self.assertEqual(res["afterDebounce"], "Showing 2 of 5 cluster nodes")
+
+        # 2. Verify starter HTML accessibility contracts across desktop-bento, index, and minimal
+        bento_html = BENTO_HTML.read_text(encoding="utf-8")
+        index_html = STARTER_HTML.read_text(encoding="utf-8")
+        minimal_html = (ROOT_DIR / "assets" / "starter" / "minimal.html").read_text(encoding="utf-8")
+        studio_css = STUDIO_CSS.read_text(encoding="utf-8")
+
+        # Solution 1: 10 keyboard triggers (5 rows + 5 cards) & focusable #studio-css-output
+        self.assertEqual(len(re.findall(r"<button\b[^>]*\bdata-context-trigger\b", bento_html)), 10)
+        self.assertIn('id="studio-css-output" class="studio-scroll-fade" role="region" tabindex="0"', bento_html)
+        self.assertIn("#studio-css-output:focus-visible", studio_css)
+
+        # Solution 2: ARIA widget contracts & live regions
+        self.assertIn('id="studio-cmd-input" role="combobox" aria-autocomplete="list" aria-controls="studio-cmd-list"', bento_html)
+        self.assertIn('id="studio-cmd-status"', bento_html)
+        self.assertIn('id="telemetry-filter-status"', bento_html)
+        self.assertIn("aria-activedescendant", bento_html)
+        self.assertIn("syncAriaToggleState", bento_html)
+        self.assertIn("navSheet.setAttribute('role', 'dialog')", index_html)
+        self.assertIn("inspectorSheet.setAttribute('aria-modal', 'true')", index_html)
+        self.assertIn("dlg?.addEventListener('close'", minimal_html)
+        self.assertNotIn("Light Mode", minimal_html)
+
+        # Solution 3: Modifier keys for global navigation and inspector shortcuts
+        self.assertIn('aria-keyshortcuts="Alt+["', index_html)
+        self.assertIn('aria-keyshortcuts="Alt+]"', index_html)
+        self.assertIn("e.code === 'BracketLeft'", index_html)
+        self.assertIn("e.code === 'BracketRight'", index_html)
+        self.assertIn('aria-keyshortcuts="Alt+["', bento_html)
+        self.assertIn("e.code === 'BracketLeft'", bento_html)
+        self.assertNotIn('aria-keyshortcuts="["', index_html)
+        self.assertNotIn('aria-keyshortcuts="]"', index_html)
+        self.assertNotIn('aria-keyshortcuts="["', bento_html)
+
+
+    def test_studio_scrubber_drag_perf_and_spring_memoization(self) -> None:
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node is unavailable for JS studio perf regression test")
+
+        js_driver = r"""
+import { performance } from 'node:perf_hooks';
+import { synthesizeSpringLinearCss } from './assets/tokens/md3e-spring.js';
+import { initPersonalStudio, STUDIO_PARAM_SCHEMA } from './assets/tokens/md3e-studio.js';
+
+// 1. Verify synthesizeSpringLinearCss memoization & immutability
+const first = synthesizeSpringLinearCss(340, 0.76, 36);
+first.durationMs = -999; // Mutate returned clone to verify cache integrity
+const second = synthesizeSpringLinearCss(340, 0.76, 36);
+const tMemoStart = performance.now();
+for (let i = 0; i < 200; i++) {
+  synthesizeSpringLinearCss(340, 0.76, 36);
+}
+const memo200Ms = performance.now() - tMemoStart;
+
+// Bounded cache smoke test (>64 unique entries)
+for (let k = 200; k < 270; k++) {
+  synthesizeSpringLinearCss(k, 0.76, 36);
+}
+const afterEvict = synthesizeSpringLinearCss(340, 0.76, 36);
+
+// 2. Benchmark 120-event sub-pixel blurPx drag with mock DOM + rAF + localStorage
+const makeStyle = () => {
+  const map = new Map();
+  return {
+    setProperty: (k, v) => map.set(k, v),
+    removeProperty: (k) => map.delete(k),
+    getPropertyValue: (k) => map.get(k) || '',
+  };
+};
+const makeEl = (extra = {}) => {
+  const attrs = new Map();
+  const listeners = new Map();
+  return {
+    dataset: {},
+    style: makeStyle(),
+    textContent: '',
+    setAttribute: (k, v) => attrs.set(k, String(v)),
+    getAttribute: (k) => attrs.get(k) ?? null,
+    addEventListener: (t, fn) => {
+      if (!listeners.has(t)) listeners.set(t, []);
+      listeners.get(t).push(fn);
+    },
+    removeEventListener: (t, fn) => {
+      const arr = listeners.get(t) || [];
+      listeners.set(t, arr.filter((f) => f !== fn));
+    },
+    dispatch: (t, e = {}) => {
+      for (const fn of (listeners.get(t) || [])) fn(e);
+    },
+    focus() {},
+    setPointerCapture() {},
+    ...extra,
+  };
+};
+
+let querySelectorAllCalls = 0;
+let querySelectorCalls = 0;
+let storageSetCalls = 0;
+const storageMap = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+  setItem: (k, v) => {
+    storageSetCalls++;
+    storageMap.set(k, String(v));
+  },
+  removeItem: (k) => storageMap.delete(k),
+};
+
+let nextRafId = 1;
+const rafQueue = new Map();
+globalThis.requestAnimationFrame = (cb) => {
+  const id = nextRafId++;
+  rafQueue.set(id, cb);
+  return id;
+};
+globalThis.cancelAnimationFrame = (id) => {
+  rafQueue.delete(id);
+};
+const flushRaf = () => {
+  const entries = Array.from(rafQueue.entries());
+  rafQueue.clear();
+  for (const [, cb] of entries) cb(performance.now());
+};
+
+const scrubbers = Object.keys(STUDIO_PARAM_SCHEMA).map((key) => {
+  const valNode = { textContent: '' };
+  const el = makeEl({
+    getBoundingClientRect: () => ({ left: 100, width: 200 }),
+    querySelector: (sel) => {
+      querySelectorCalls++;
+      return sel === '.studio-scrubber__val' ? valNode : null;
+    },
+  });
+  el.dataset.scrubberKey = key;
+  el._valNode = valNode;
+  return el;
+});
+const splitHandle = makeEl();
+const docListeners = new Map();
+globalThis.document = {
+  documentElement: makeEl(),
+  querySelectorAll: (sel) => {
+    querySelectorAllCalls++;
+    if (sel.includes('studio-scrubber')) return scrubbers;
+    if (sel.includes('studio-split-handle')) return [splitHandle];
+    return [];
+  },
+  addEventListener: (t, fn) => {
+    if (!docListeners.has(t)) docListeners.set(t, []);
+    docListeners.get(t).push(fn);
+  },
+  removeEventListener: (t, fn) => {
+    const arr = docListeners.get(t) || [];
+    docListeners.set(t, arr.filter((f) => f !== fn));
+  },
+  getElementById: () => null,
+};
+globalThis.window = {
+  matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+  location: { search: '', hash: '' },
+  addEventListener() {},
+  removeEventListener() {},
+};
+globalThis.CSS = { supports: () => false };
+
+const rootEl = globalThis.document.documentElement;
+rootEl.dataset.studioProfile = 'personal-studio';
+const telemetryEl = makeEl();
+const cssOutputEl = makeEl();
+let onChangeCalls = 0;
+
+const ctrl = initPersonalStudio({
+  rootEl,
+  telemetryEl,
+  cssOutputEl,
+  persistStorage: true,
+  onChange: () => { onChangeCalls++; },
+});
+
+// Reset counters after initial mount
+querySelectorAllCalls = 0;
+querySelectorCalls = 0;
+storageSetCalls = 0;
+onChangeCalls = 0;
+
+// Unchanged setParam guard test
+const snapBeforeUnchanged = ctrl.setParam('blurPx', 28, { source: 'default' });
+const onChangeAfterUnchanged = onChangeCalls;
+
+// 120-event sub-pixel blurPx drag (starts at 50% = 28px, drags right across ~11px -> 11 quantized steps)
+const blurEl = scrubbers.find((el) => el.dataset.scrubberKey === 'blurPx');
+const tDragStart = performance.now();
+blurEl.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 200, preventDefault() {} });
+for (let i = 1; i <= 120; i++) {
+  blurEl.dispatch('pointermove', { pointerId: 1, clientX: 200 + i * 0.45, shiftKey: false });
+  if (i % 4 === 0) flushRaf();
+}
+const storageWritesBeforeUp = storageSetCalls;
+blurEl.dispatch('pointerup', { pointerId: 1 });
+const dragElapsedMs = performance.now() - tDragStart;
+
+const finalState = ctrl.getState();
+const blurCssVar = STUDIO_PARAM_SCHEMA.blurPx.cssVar;
+const finalCssBlur = rootEl.style.getPropertyValue(blurCssVar);
+const storedRaw = Array.from(storageMap.values())[0] || null;
+
+ctrl.destroy();
+
+console.log(JSON.stringify({
+  cacheUnmutated: second.durationMs !== -999 && second.durationMs === afterEvict.durationMs,
+  memo200Ms,
+  onChangeAfterUnchanged,
+  querySelectorAllCalls,
+  querySelectorCalls,
+  storageWritesBeforeUp,
+  storageSetCalls,
+  onChangeCalls,
+  dragElapsedMs,
+  finalBlur: finalState.values.blurPx,
+  finalCssBlur,
+  hasLinearEasing: typeof finalState.synthesizedSpring.linearEasing === 'string'
+    && finalState.synthesizedSpring.linearEasing.startsWith('linear('),
+  storedBlur: storedRaw ? JSON.parse(storedRaw).values.blurPx : null,
+  hasTelemetry: telemetryEl.textContent.includes('"blurPx": 39'),
+  hasCssPatch: cssOutputEl.textContent.includes(`${blurCssVar}: 39px;`),
+  snapMatches: snapBeforeUnchanged.values.blurPx === 28,
+}));
+"""
+        raw = subprocess.check_output(
+            [node_bin, "--input-type=module", "-e", js_driver],
+            cwd=str(ROOT_DIR),
+            text=True,
+        )
+        out = json.loads(raw)
+        self.assertTrue(out["cacheUnmutated"])
+        self.assertLess(out["memo200Ms"], 20.0, f"Memoized 200 calls too slow: {out['memo200Ms']}ms")
+        self.assertEqual(out["onChangeAfterUnchanged"], 0)
+        self.assertEqual(out["querySelectorAllCalls"], 0)
+        self.assertEqual(out["querySelectorCalls"], 0)
+        self.assertEqual(out["storageWritesBeforeUp"], 0)
+        self.assertEqual(out["storageSetCalls"], 1)
+        self.assertLessEqual(out["onChangeCalls"], 15, f"Unchanged-value guard did not skip redundant syncs: {out['onChangeCalls']}")
+        self.assertLess(out["dragElapsedMs"], 20.0, f"120-event drag exceeded 20ms budget: {out['dragElapsedMs']}ms")
+        self.assertEqual(out["finalBlur"], 39)
+        self.assertEqual(out["finalCssBlur"], "39px")
+        self.assertEqual(out["storedBlur"], 39)
+        self.assertTrue(out["hasLinearEasing"])
+        self.assertTrue(out["hasTelemetry"])
+        self.assertTrue(out["hasCssPatch"])
+        self.assertTrue(out["snapMatches"])
+
+    def test_studio_single_pointer_scrubbers_and_split_handle_accessibility(self) -> None:
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node is unavailable for JS single-pointer a11y test")
+
+        js_driver = r"""
+import { initPersonalStudio, STUDIO_PARAM_SCHEMA } from './assets/tokens/md3e-studio.js';
+
+const makeStyle = () => {
+  const map = new Map();
+  return {
+    setProperty: (k, v) => map.set(k, v),
+    removeProperty: (k) => map.delete(k),
+    getPropertyValue: (k) => map.get(k) || '',
+  };
+};
+const makeEl = (extra = {}) => {
+  const attrs = new Map();
+  const listeners = new Map();
+  return {
+    dataset: {},
+    style: makeStyle(),
+    textContent: '',
+    setAttribute: (k, v) => attrs.set(k, String(v)),
+    getAttribute: (k) => attrs.get(k) ?? null,
+    addEventListener: (t, fn) => {
+      if (!listeners.has(t)) listeners.set(t, []);
+      listeners.get(t).push(fn);
+    },
+    removeEventListener: (t, fn) => {
+      const arr = listeners.get(t) || [];
+      listeners.set(t, arr.filter((f) => f !== fn));
+    },
+    dispatch: (t, e = {}) => {
+      for (const fn of (listeners.get(t) || [])) fn(e);
+    },
+    focus() {},
+    setPointerCapture() {},
+    ...extra,
+  };
+};
+
+const scrubbers = Object.keys(STUDIO_PARAM_SCHEMA).map((key) => {
+  const valNode = { textContent: '' };
+  const el = makeEl({
+    getBoundingClientRect: () => ({ left: 100, width: 200 }),
+    querySelector: (sel) => (sel === '.studio-scrubber__val' ? valNode : null),
+  });
+  el.dataset.scrubberKey = key;
+  el._valNode = valNode;
+  return el;
+});
+const docListeners = new Map();
+globalThis.document = {
+  documentElement: makeEl(),
+  querySelectorAll: (sel) => (sel.includes('studio-scrubber') ? scrubbers : []),
+  addEventListener: (t, fn) => {
+    if (!docListeners.has(t)) docListeners.set(t, []);
+    docListeners.get(t).push(fn);
+  },
+  removeEventListener: (t, fn) => {
+    const arr = docListeners.get(t) || [];
+    docListeners.set(t, arr.filter((f) => f !== fn));
+  },
+  getElementById: () => null,
+};
+globalThis.window = {
+  matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+  location: { search: '', hash: '' },
+  addEventListener() {},
+  removeEventListener() {},
+};
+globalThis.CSS = { supports: () => false };
+
+const rootEl = globalThis.document.documentElement;
+rootEl.dataset.studioProfile = 'personal-studio';
+const ctrl = initPersonalStudio({ rootEl, persistStorage: false });
+
+// 1. Click-to-set at 85% across blurPx track without pointermove
+const blurEl = scrubbers.find((el) => el.dataset.scrubberKey === 'blurPx');
+const beforeClick = Number(blurEl.getAttribute('aria-valuenow'));
+blurEl.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 100 + 200 * 0.85, preventDefault() {} });
+const afterClickNow = Number(blurEl.getAttribute('aria-valuenow'));
+const afterClickText = blurEl.getAttribute('aria-valuetext');
+blurEl.dispatch('pointerup', { pointerId: 1 });
+
+// 2. Delegated - / + step buttons for all 11 scrubbers
+const stepResults = {};
+const fireDocClick = (btn) => {
+  for (const fn of (docListeners.get('click') || [])) {
+    fn({ target: { closest: (sel) => (sel === '[data-scrubber-step-key]' ? btn : null) } });
+  }
+};
+for (const [key, spec] of Object.entries(STUDIO_PARAM_SCHEMA)) {
+  const el = scrubbers.find((s) => s.dataset.scrubberKey === key);
+  const start = Number(el.getAttribute('aria-valuenow'));
+  fireDocClick({ dataset: { scrubberStepKey: key, scrubberStepDir: '1' } });
+  const afterInc = Number(el.getAttribute('aria-valuenow'));
+  const afterIncText = el.getAttribute('aria-valuetext');
+  const afterIncValText = el._valNode.textContent;
+  fireDocClick({ dataset: { scrubberStepKey: key, scrubberStepDir: '-1' } });
+  const afterDec = Number(el.getAttribute('aria-valuenow'));
+  const expectedInc = Math.min(spec.max, Math.round((start + spec.step) * 100) / 100);
+  const expectedDec = Math.max(spec.min, Math.round((afterInc - spec.step) * 100) / 100);
+  stepResults[key] = {
+    incOk: Math.abs(afterInc - expectedInc) < 1e-6
+      && afterIncText === afterIncValText
+      && afterIncText.includes(String(afterInc)),
+    decOk: Math.abs(afterDec - expectedDec) < 1e-6,
+  };
+}
+
+ctrl.destroy();
+console.log(JSON.stringify({ beforeClick, afterClickNow, afterClickText, stepResults }));
+"""
+        raw = subprocess.check_output(
+            [node_bin, "--input-type=module", "-e", js_driver],
+            cwd=str(ROOT_DIR),
+            text=True,
+        )
+        out = json.loads(raw)
+        self.assertEqual(out["beforeClick"], 28)
+        self.assertEqual(out["afterClickNow"], 42)
+        self.assertEqual(out["afterClickText"], "42px")
+        for key, res in out["stepResults"].items():
+            self.assertTrue(res["incOk"], f"Increment step button failed for {key}")
+            self.assertTrue(res["decOk"], f"Decrement step button failed for {key}")
+
+        # Verify markup & CSS for all 22 scrubber step buttons, 3 split buttons, and >=24px split handle
+        bento_html = BENTO_HTML.read_text(encoding="utf-8")
+        studio_css = (ROOT_DIR / "assets" / "tokens" / "md3e-studio.css").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r'data-scrubber-step-dir="-1"', bento_html)), 11)
+        self.assertEqual(len(re.findall(r'data-scrubber-step-dir="1"', bento_html)), 11)
+        for btn_id in ("btn-split-decrease", "btn-split-reset", "btn-split-increase"):
+            self.assertIn(f'id="{btn_id}"', bento_html)
+        self.assertIn("min-inline-size: 24px;", studio_css)
+        self.assertIn("z-index: 2;", studio_css)
 
 
 if __name__ == "__main__":
