@@ -1,0 +1,22 @@
+# Dynamic Material Symbols Outlined icons swapped at runtime by starter JS
+# One snake_case icon name per line; lines starting with '#' are ignored.
+# Used by scripts/fetch_fonts.py when building the subsetted WOFF2 icon font.
+arrow_downward
+arrow_upward
+blur_off
+blur_on
+check
+content_copy
+contrast
+dark_mode
+density_medium
+density_small
+dock_to_bottom
+error
+light_mode
+menu
+menu_open
+pause
+picture_in_picture
+play_arrow
+unfold_more

@@ -6,12 +6,13 @@ This directory ships local WOFF2 variable fonts so MD3E typography (`GRAD`, `RON
 
 | File | Font / Purpose | Variable Axes | License |
 |---|---|---|---|
-| `md3e-fonts.css` | Local `@font-face` declarations (`font-display: swap` for text, `block` for icons) | — | Apache-2.0 / OFL-1.1 |
+| `md3e-fonts.css` | Local `@font-face` declarations (`font-display: swap` for text and icons) | — | Apache-2.0 / OFL-1.1 |
 | `google-sans-flex-latin.woff2` | Google Sans Flex (Latin) | `GRAD`, `ROND`, `opsz`, `wdth`, `wght` | SIL OFL 1.1 (`Copyright 2015 Google LLC`) |
 | `google-sans-flex-latin-ext.woff2` | Google Sans Flex (Latin Extended) | `GRAD`, `ROND`, `opsz`, `wdth`, `wght` | SIL OFL 1.1 |
 | `roboto-flex-latin.woff2` | Roboto Flex (Latin) | `GRAD`, `opsz`, `wdth`, `wght` | SIL OFL 1.1 (`Copyright 2017 The Roboto Flex Project Authors`) |
 | `roboto-flex-latin-ext.woff2` | Roboto Flex (Latin Extended) | `GRAD`, `opsz`, `wdth`, `wght` | SIL OFL 1.1 |
-| `material-symbols-outlined.woff2` | Material Symbols Outlined | `FILL`, `GRAD`, `opsz`, `wght` | SIL OFL 1.1 / Apache 2.0 (`Google Inc.`) |
+| `material-symbols-outlined.woff2` | Material Symbols Outlined (subsetted variable icon font) | `FILL`, `GRAD`, `opsz`, `wght` | SIL OFL 1.1 / Apache 2.0 (`Google Inc.`) |
+| `icon-manifest.txt` | Manifest of dynamic JS icon names included in the subset | — | Apache-2.0 |
 | `OFL-1.1-LICENSE.txt` | Full SIL Open Font License 1.1 text | — | — |
 
 ## Usage
@@ -19,6 +20,8 @@ This directory ships local WOFF2 variable fonts so MD3E typography (`GRAD`, `RON
 ### Default (Offline-First)
 
 ```html
+<link rel="preload" href="./assets/fonts/google-sans-flex-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./assets/fonts/material-symbols-outlined.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./assets/fonts/md3e-fonts.css">
 <link rel="stylesheet" href="./assets/tokens/md3e-tokens.css">
 <link rel="stylesheet" href="./assets/tokens/md3e-motion.css">
@@ -35,11 +38,22 @@ If your app already uses Vite / Webpack / Next.js and prefers npm-managed fonts:
 npm install @fontsource-variable/google-sans-flex @fontsource-variable/roboto-flex @fontsource-variable/material-symbols-outlined
 ```
 
-### Alternative 2: Refreshing Local WOFF2 Files
+### Alternative 2: Refreshing & Subsetting Local WOFF2 Files
+
+By default, `scripts/fetch_fonts.py` scans `assets/starter/` for `.material-symbols-outlined` ligatures, merges them with the dynamic runtime icons listed in `assets/fonts/icon-manifest.txt`, and requests a compact subsetted variable WOFF2 binary (preserving all four axes: `FILL`, `GRAD`, `opsz`, `wght`) with `font-display: swap`:
 
 ```bash
+# Default: scan assets/starter/ + assets/fonts/icon-manifest.txt
 python scripts/fetch_fonts.py
+
+# Custom project pages and custom dynamic icon manifest (text or JSON array)
+python scripts/fetch_fonts.py --scan src/ --icon-manifest path/to/my-icons.txt
+
+# Full offline icon catalog (all Material Symbols Outlined glyphs, ~4 MB)
+python scripts/fetch_fonts.py --full-icons
 ```
+
+When adding icons swapped dynamically via JavaScript, append their snake_case ligature names to `assets/fonts/icon-manifest.txt` (or pass `--icon-manifest`) and re-run `scripts/fetch_fonts.py`.
 
 ### Alternative 3: Google Fonts CDN (Optional Online Fallback)
 
