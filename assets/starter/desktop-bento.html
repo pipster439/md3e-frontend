@@ -1853,7 +1853,7 @@
       --md-bento-motion-modal-easing: linear;
       --md-bento-motion-modal: 0ms linear;
     }
-    *:not(.md3e-loading-indicator__svg),
+    *,
     *::before,
     *::after {
       transition-duration: 0ms !important;
@@ -2146,9 +2146,9 @@
             tabindex="0"
           ></div>
           <div class="studio-split-controls" role="group" aria-label="Resize telemetry and stream panels">
-            <button type="button" class="studio-step-btn studio-split-btn" id="btn-split-decrease" data-split-action="decrease" aria-label="Narrow telemetry panel">−</button>
-            <button type="button" class="studio-step-btn studio-split-btn" id="btn-split-reset" data-split-action="reset" aria-label="Reset split panels to 58%">↺</button>
-            <button type="button" class="studio-step-btn studio-split-btn" id="btn-split-increase" data-split-action="increase" aria-label="Widen telemetry panel">+</button>
+            <button type="button" class="studio-step-btn studio-split-btn" id="btn-split-decrease" data-split-action="decrease" aria-label="Narrow telemetry panel"><span aria-hidden="true">−</span></button>
+            <button type="button" class="studio-step-btn studio-split-btn" id="btn-split-reset" data-split-action="reset" aria-label="Reset split panels to 58%"><span aria-hidden="true">↺</span></button>
+            <button type="button" class="studio-step-btn studio-split-btn" id="btn-split-increase" data-split-action="increase" aria-label="Widen telemetry panel"><span aria-hidden="true">+</span></button>
           </div>
         </div>
 
@@ -2232,7 +2232,7 @@
             <button type="button" class="bento-toolbar-icon" aria-label="Inspect node" aria-pressed="true" data-toast-msg="Inspect mode">
               <span class="material-symbols-outlined" aria-hidden="true">query_stats</span>
             </button>
-            <button type="button" class="bento-toolbar-icon" aria-label="Pause telemetry" aria-pressed="false" data-toast-msg="Stream toggled">
+            <button type="button" class="bento-toolbar-icon" data-telemetry-pause-toggle aria-label="Pause telemetry" aria-pressed="false">
               <span class="material-symbols-outlined" aria-hidden="true">pause_circle</span>
             </button>
             <button type="button" class="bento-toolbar-icon" id="btn-bento-dock-toggle" aria-label="Dock toolbar to container" aria-pressed="false">
@@ -2295,52 +2295,52 @@
     </div>
     <div class="studio-tuner__row">
       <div class="studio-scrubber-control">
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="hdrBoost" data-scrubber-step-dir="-1" aria-label="Decrease HDR Headroom">−</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="hdrBoost" data-scrubber-step-dir="-1" aria-label="Decrease HDR Headroom"><span aria-hidden="true">−</span></button>
         <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="hdrBoost" aria-label="HDR Headroom" aria-valuemin="0" aria-valuemax="100" aria-valuenow="35" aria-valuetext="35%">
           <span class="studio-scrubber__name">HDR Headroom</span>
           <span class="studio-scrubber__val">35%</span>
         </div>
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="hdrBoost" data-scrubber-step-dir="1" aria-label="Increase HDR Headroom">+</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="hdrBoost" data-scrubber-step-dir="1" aria-label="Increase HDR Headroom"><span aria-hidden="true">+</span></button>
       </div>
     </div>
     <div class="studio-tuner__row">
       <div class="studio-scrubber-control">
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="blurPx" data-scrubber-step-dir="-1" aria-label="Decrease Backdrop Blur">−</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="blurPx" data-scrubber-step-dir="-1" aria-label="Decrease Backdrop Blur"><span aria-hidden="true">−</span></button>
         <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="blurPx" aria-label="Backdrop Blur" aria-valuemin="8" aria-valuemax="48" aria-valuenow="28" aria-valuetext="28px">
           <span class="studio-scrubber__name">Backdrop Blur</span>
           <span class="studio-scrubber__val">28px</span>
         </div>
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="blurPx" data-scrubber-step-dir="1" aria-label="Increase Backdrop Blur">+</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="blurPx" data-scrubber-step-dir="1" aria-label="Increase Backdrop Blur"><span aria-hidden="true">+</span></button>
       </div>
     </div>
     <div class="studio-tuner__row">
       <div class="studio-scrubber-control">
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="glassAlpha" data-scrubber-step-dir="-1" aria-label="Decrease Glass Opacity">−</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="glassAlpha" data-scrubber-step-dir="-1" aria-label="Decrease Glass Opacity"><span aria-hidden="true">−</span></button>
         <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="glassAlpha" aria-label="Glass Opacity" aria-valuemin="32" aria-valuemax="88" aria-valuenow="56" aria-valuetext="56%">
           <span class="studio-scrubber__name">Glass Opacity</span>
           <span class="studio-scrubber__val">56%</span>
         </div>
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="glassAlpha" data-scrubber-step-dir="1" aria-label="Increase Glass Opacity">+</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="glassAlpha" data-scrubber-step-dir="1" aria-label="Increase Glass Opacity"><span aria-hidden="true">+</span></button>
       </div>
     </div>
     <div class="studio-tuner__row">
       <div class="studio-scrubber-control">
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="glassSaturate" data-scrubber-step-dir="-1" aria-label="Decrease Optical Saturate">−</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="glassSaturate" data-scrubber-step-dir="-1" aria-label="Decrease Optical Saturate"><span aria-hidden="true">−</span></button>
         <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="glassSaturate" aria-label="Optical Saturate" aria-valuemin="100" aria-valuemax="240" aria-valuenow="190" aria-valuetext="190%">
           <span class="studio-scrubber__name">Optical Saturate</span>
           <span class="studio-scrubber__val">190%</span>
         </div>
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="glassSaturate" data-scrubber-step-dir="1" aria-label="Increase Optical Saturate">+</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="glassSaturate" data-scrubber-step-dir="1" aria-label="Increase Optical Saturate"><span aria-hidden="true">+</span></button>
       </div>
     </div>
     <div class="studio-tuner__row">
       <div class="studio-scrubber-control">
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="specularAlpha" data-scrubber-step-dir="-1" aria-label="Decrease Specular Rim">−</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="specularAlpha" data-scrubber-step-dir="-1" aria-label="Decrease Specular Rim"><span aria-hidden="true">−</span></button>
         <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="specularAlpha" aria-label="Specular Rim" aria-valuemin="0" aria-valuemax="36" aria-valuenow="18" aria-valuetext="18%">
           <span class="studio-scrubber__name">Specular Rim</span>
           <span class="studio-scrubber__val">18%</span>
         </div>
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="specularAlpha" data-scrubber-step-dir="1" aria-label="Increase Specular Rim">+</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="specularAlpha" data-scrubber-step-dir="1" aria-label="Increase Specular Rim"><span aria-hidden="true">+</span></button>
       </div>
     </div>
   </section>
@@ -2349,32 +2349,32 @@
     <h3 class="studio-tuner__group-title">Physics &amp; Choreography</h3>
     <div class="studio-tuner__row">
       <div class="studio-scrubber-control">
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="springStiffness" data-scrubber-step-dir="-1" aria-label="Decrease Spring Stiffness">−</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="springStiffness" data-scrubber-step-dir="-1" aria-label="Decrease Spring Stiffness"><span aria-hidden="true">−</span></button>
         <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="springStiffness" aria-label="Spring Stiffness" aria-valuemin="180" aria-valuemax="900" aria-valuenow="340" aria-valuetext="340">
           <span class="studio-scrubber__name">Spring Stiffness</span>
           <span class="studio-scrubber__val">340</span>
         </div>
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="springStiffness" data-scrubber-step-dir="1" aria-label="Increase Spring Stiffness">+</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="springStiffness" data-scrubber-step-dir="1" aria-label="Increase Spring Stiffness"><span aria-hidden="true">+</span></button>
       </div>
     </div>
     <div class="studio-tuner__row">
       <div class="studio-scrubber-control">
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="springDamping" data-scrubber-step-dir="-1" aria-label="Decrease Damping Ratio">−</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="springDamping" data-scrubber-step-dir="-1" aria-label="Decrease Damping Ratio"><span aria-hidden="true">−</span></button>
         <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="springDamping" aria-label="Damping Ratio" aria-valuemin="0.58" aria-valuemax="1" aria-valuenow="0.76" aria-valuetext="0.76">
           <span class="studio-scrubber__name">Damping Ratio</span>
           <span class="studio-scrubber__val">0.76</span>
         </div>
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="springDamping" data-scrubber-step-dir="1" aria-label="Increase Damping Ratio">+</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="springDamping" data-scrubber-step-dir="1" aria-label="Increase Damping Ratio"><span aria-hidden="true">+</span></button>
       </div>
     </div>
     <div class="studio-tuner__row">
       <div class="studio-scrubber-control">
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="staggerMs" data-scrubber-step-dir="-1" aria-label="Decrease Stagger Step">−</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="staggerMs" data-scrubber-step-dir="-1" aria-label="Decrease Stagger Step"><span aria-hidden="true">−</span></button>
         <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="staggerMs" aria-label="Stagger Step" aria-valuemin="12" aria-valuemax="60" aria-valuenow="32" aria-valuetext="32ms">
           <span class="studio-scrubber__name">Stagger Step</span>
           <span class="studio-scrubber__val">32ms</span>
         </div>
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="staggerMs" data-scrubber-step-dir="1" aria-label="Increase Stagger Step">+</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="staggerMs" data-scrubber-step-dir="1" aria-label="Increase Stagger Step"><span aria-hidden="true">+</span></button>
       </div>
     </div>
   </section>
@@ -2383,32 +2383,32 @@
     <h3 class="studio-tuner__group-title">Desktop Micro-Interactions</h3>
     <div class="studio-tuner__row">
       <div class="studio-scrubber-control">
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="spotlightPx" data-scrubber-step-dir="-1" aria-label="Decrease Spotlight Radius">−</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="spotlightPx" data-scrubber-step-dir="-1" aria-label="Decrease Spotlight Radius"><span aria-hidden="true">−</span></button>
         <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="spotlightPx" aria-label="Spotlight Radius" aria-valuemin="120" aria-valuemax="420" aria-valuenow="260" aria-valuetext="260px">
           <span class="studio-scrubber__name">Spotlight Radius</span>
           <span class="studio-scrubber__val">260px</span>
         </div>
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="spotlightPx" data-scrubber-step-dir="1" aria-label="Increase Spotlight Radius">+</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="spotlightPx" data-scrubber-step-dir="1" aria-label="Increase Spotlight Radius"><span aria-hidden="true">+</span></button>
       </div>
     </div>
     <div class="studio-tuner__row">
       <div class="studio-scrubber-control">
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="spotlightAlpha" data-scrubber-step-dir="-1" aria-label="Decrease Spotlight Glow">−</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="spotlightAlpha" data-scrubber-step-dir="-1" aria-label="Decrease Spotlight Glow"><span aria-hidden="true">−</span></button>
         <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="spotlightAlpha" aria-label="Spotlight Glow" aria-valuemin="0" aria-valuemax="24" aria-valuenow="12" aria-valuetext="12%">
           <span class="studio-scrubber__name">Spotlight Glow</span>
           <span class="studio-scrubber__val">12%</span>
         </div>
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="spotlightAlpha" data-scrubber-step-dir="1" aria-label="Increase Spotlight Glow">+</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="spotlightAlpha" data-scrubber-step-dir="1" aria-label="Increase Spotlight Glow"><span aria-hidden="true">+</span></button>
       </div>
     </div>
     <div class="studio-tuner__row">
       <div class="studio-scrubber-control">
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="splitRatio" data-scrubber-step-dir="-1" aria-label="Decrease Bento Split Ratio">−</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="splitRatio" data-scrubber-step-dir="-1" aria-label="Decrease Bento Split Ratio"><span aria-hidden="true">−</span></button>
         <div class="studio-scrubber" role="slider" tabindex="0" data-scrubber-key="splitRatio" aria-label="Bento Split Ratio" aria-valuemin="32" aria-valuemax="68" aria-valuenow="58" aria-valuetext="58%">
           <span class="studio-scrubber__name">Bento Split Ratio</span>
           <span class="studio-scrubber__val">58%</span>
         </div>
-        <button type="button" class="studio-step-btn" data-scrubber-step-key="splitRatio" data-scrubber-step-dir="1" aria-label="Increase Bento Split Ratio">+</button>
+        <button type="button" class="studio-step-btn" data-scrubber-step-key="splitRatio" data-scrubber-step-dir="1" aria-label="Increase Bento Split Ratio"><span aria-hidden="true">+</span></button>
       </div>
     </div>
   </section>
@@ -2690,20 +2690,74 @@
     showToast(`Mesh rebalanced (${heroMorphState.textContent})`);
   });
 
-  // Hero 2 Dual SVG + HiDPI Canvas Wavy Progress (dt-invariant, pauses ONLY when document.hidden === true)
+  // Hero 2 Dual SVG + HiDPI Canvas Wavy Progress (dt-invariant, cached metrics & visibility-gated)
   const svgHost = document.getElementById('bento-svg-wavy-host');
   const svgActive = document.getElementById('bento-svg-wavy-active');
   const svgTrack = document.getElementById('bento-svg-wavy-track');
   const canvasHost = document.getElementById('bento-canvas-wavy-host');
   const canvasEl = document.getElementById('bento-canvas-wavy-el');
+  const rolloutCard = canvasHost?.closest('.bento-card') || null;
   const rolloutKpi = document.getElementById('bento-rollout-kpi');
   const wavyBadge = document.getElementById('bento-wavy-badge');
+  const canvasCtx = canvasEl.getContext('2d');
+  const wavyCssH = 16;
 
   let pct = 72;
   let phase = 0;
   let ampScale = 1;
   let rafId = null;
   let lastWavyTs = null;
+  let cachedDpr = window.devicePixelRatio || 1;
+  let cachedCssW = 300;
+  let cachedPrimaryCol = '';
+  let cachedTrackCol = '';
+  let lastAmpAttr = null;
+  let isWavyVisible = !('IntersectionObserver' in window) || !canvasHost;
+  let animationsPaused = root.getAttribute('data-animations-paused') === 'true';
+
+  function syncCanvasMetrics() {
+    cachedDpr = window.devicePixelRatio || 1;
+    const measuredW = canvasEl.clientWidth || canvasHost?.clientWidth || cachedCssW || 300;
+    cachedCssW = Math.max(120, measuredW);
+    const targetW = Math.round(cachedCssW * cachedDpr);
+    const targetH = Math.round(wavyCssH * cachedDpr);
+    if (canvasEl.width !== targetW || canvasEl.height !== targetH) {
+      canvasEl.width = targetW;
+      canvasEl.height = targetH;
+    }
+  }
+
+  function syncWavyThemeColors() {
+    const cs = getComputedStyle(canvasEl);
+    cachedPrimaryCol = cs.getPropertyValue('--md-sys-color-primary').trim();
+    cachedTrackCol = cs.getPropertyValue('--md-sys-color-secondary-container').trim();
+  }
+
+  function stopWavyLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    lastWavyTs = null;
+  }
+
+  function canRunWavy() {
+    return document.hidden !== true
+      && !animationsPaused
+      && !rmQuery.matches
+      && isWavyVisible
+      && !(rolloutCard && rolloutCard.hidden);
+  }
+
+  function syncWavyPlayback() {
+    if (!canRunWavy()) {
+      stopWavyLoop();
+      return;
+    }
+    if (!rafId) {
+      tickWavy();
+    }
+  }
 
   const targetFactor = (v) => (v <= 2 || v >= 100 ? 0 : v >= 94 ? (100 - v) / 6 : 1);
 
@@ -2730,19 +2784,13 @@
     svgActive.setAttribute('d', buildWave(4, endX, 8, amp, 40, phase));
     const trkX = Math.min(296, endX + 6);
     svgTrack.setAttribute('d', trkX < 296 ? `M${trkX.toFixed(2)} 8 L296 8` : '');
-    svgHost.dataset.waveAmplitude = amp.toFixed(2);
 
-    const dpr = window.devicePixelRatio || 1;
-    const cssW = Math.max(120, canvasEl.clientWidth || 300);
-    const cssH = 16;
-    if (canvasEl.width !== Math.round(cssW * dpr) || canvasEl.height !== Math.round(cssH * dpr)) {
-      canvasEl.width = Math.round(cssW * dpr);
-      canvasEl.height = Math.round(cssH * dpr);
-    }
-    const ctx = canvasEl.getContext('2d');
-    const cs = getComputedStyle(canvasEl);
-    const pri = cs.getPropertyValue('--md-sys-color-primary').trim();
-    const trk = cs.getPropertyValue('--md-sys-color-secondary-container').trim();
+    const dpr = cachedDpr;
+    const cssW = cachedCssW;
+    const cssH = wavyCssH;
+    const ctx = canvasCtx;
+    const pri = cachedPrimaryCol;
+    const trk = cachedTrackCol;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
     const pad = 4;
@@ -2772,11 +2820,17 @@
     ctx.beginPath();
     ctx.arc(cssW - pad, midY, 2, 0, Math.PI * 2);
     ctx.fill();
-    canvasHost.dataset.waveAmplitude = amp.toFixed(2);
+
+    const ampAttr = amp.toFixed(2);
+    if (ampAttr !== lastAmpAttr) {
+      svgHost.dataset.waveAmplitude = ampAttr;
+      canvasHost.dataset.waveAmplitude = ampAttr;
+      lastAmpAttr = ampAttr;
+    }
   }
 
   function tickWavy(ts) {
-    if (document.hidden === true || !canvasHost || canvasHost.offsetParent === null) {
+    if (document.hidden === true || animationsPaused || !isWavyVisible || (rolloutCard && rolloutCard.hidden)) {
       rafId = null;
       lastWavyTs = null;
       return;
@@ -2788,7 +2842,7 @@
     if (hasTs) lastWavyTs = ts;
     drawBentoWavy(dt);
     const flat = ampScale <= 0.005 && targetFactor(pct) === 0;
-    if (!rmQuery.matches && !flat) {
+    if (!rmQuery.matches && !flat && canRunWavy()) {
       phase = (phase + dt * 8.4) % (Math.PI * 2);
       rafId = requestAnimationFrame(tickWavy);
     } else {
@@ -2807,47 +2861,82 @@
     svgHost.setAttribute('aria-valuenow', String(pct));
     canvasHost.setAttribute('aria-valuenow', String(pct));
     wavyBadge.textContent = pct >= 100 ? 'Complete (flat)' : 'Wavy active';
-    if (!rafId && document.hidden !== true && canvasHost.offsetParent !== null) tickWavy();
+    if (!rafId && canRunWavy()) tickWavy();
     else drawBentoWavy(1 / 60);
   }
 
   document.getElementById('btn-bento-complete').addEventListener('click', () => setRolloutPct(100));
   document.getElementById('btn-bento-reset-wave').addEventListener('click', () => setRolloutPct(72));
+  const pauseTelemetryBtn = document.querySelector('[data-telemetry-pause-toggle]');
+  if (pauseTelemetryBtn) {
+    const pauseTelemetryIcon = pauseTelemetryBtn.querySelector('.material-symbols-outlined');
+    pauseTelemetryBtn.addEventListener('click', () => {
+      animationsPaused = !animationsPaused;
+      if (animationsPaused) {
+        root.setAttribute('data-animations-paused', 'true');
+      } else {
+        root.removeAttribute('data-animations-paused');
+      }
+      pauseTelemetryBtn.setAttribute('aria-pressed', String(animationsPaused));
+      pauseTelemetryBtn.setAttribute('aria-label', animationsPaused ? 'Resume telemetry' : 'Pause telemetry');
+      if (pauseTelemetryIcon) {
+        pauseTelemetryIcon.textContent = animationsPaused ? 'play_circle' : 'pause_circle';
+      }
+      syncWavyPlayback();
+      showToast(animationsPaused ? 'Telemetry animations paused' : 'Telemetry animations resumed');
+    });
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden === true) {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      lastWavyTs = null;
-    } else if (!rafId && canvasHost && canvasHost.offsetParent !== null) {
-      tickWavy();
+      stopWavyLoop();
+    } else {
+      syncWavyPlayback();
     }
   });
+  if ('IntersectionObserver' in window && canvasHost) {
+    new IntersectionObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (!entry) return;
+      isWavyVisible = Boolean(entry.isIntersecting);
+      if (isWavyVisible) {
+        syncCanvasMetrics();
+        if (canRunWavy() && !rafId) tickWavy();
+        else drawBentoWavy(1 / 60);
+      } else {
+        stopWavyLoop();
+      }
+    }).observe(canvasHost);
+  }
   if ('MutationObserver' in window) {
     new MutationObserver(() => {
+      syncWavyThemeColors();
       if (!rafId) drawBentoWavy(1 / 60);
     }).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-seed', 'data-color-variant', 'data-contrast', 'style'] });
   }
   if ('ResizeObserver' in window && canvasHost) {
     new ResizeObserver(() => {
-      if (!rafId && canvasHost.offsetParent !== null) drawBentoWavy(1 / 60);
+      syncCanvasMetrics();
+      if (!rafId && isWavyVisible && !(rolloutCard && rolloutCard.hidden)) drawBentoWavy(1 / 60);
     }).observe(canvasHost);
   }
   rmQuery.addEventListener('change', () => {
     syncBaseReducedMotionTokens();
     syncPhysicsMotionFromStudio(getTunerApi()?.getState?.());
     if (rmQuery.matches) {
+      stopWavyLoop();
       bentoCards.forEach(clearCardStagger);
       drawBentoWavy(1 / 60);
-    } else if (document.hidden !== true && !rafId && canvasHost && canvasHost.offsetParent !== null) {
-      tickWavy();
+    } else {
+      syncWavyPlayback();
     }
   });
   window.addEventListener('resize', () => {
+    syncCanvasMetrics();
     if (!rafId) drawBentoWavy(1 / 60);
   });
-  if (document.hidden !== true && canvasHost && canvasHost.offsetParent !== null) tickWavy();
+  syncCanvasMetrics();
+  syncWavyThemeColors();
+  if (canRunWavy()) tickWavy();
   else drawBentoWavy(1 / 60);
 
   // Switches & Physical Sliding Segmented Pill Indicator (`md3e-spring.js`)
@@ -3091,9 +3180,10 @@
     } else {
       syncPillIndicator(false);
     }
-    if (canvasHost && canvasHost.offsetParent !== null && !rafId && document.hidden !== true) {
-      tickWavy();
+    if (rolloutCard && !rolloutCard.hidden) {
+      syncCanvasMetrics();
     }
+    syncWavyPlayback();
     (window.__MD3E_TUNER__ || studioApi)?.refreshBindings?.();
   }
 

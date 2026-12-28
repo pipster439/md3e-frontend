@@ -283,6 +283,7 @@
     field.dataset.populated = String(pop);
     fieldClear.dataset.empty = String(!pop);
     fieldClear.tabIndex = pop ? 0 : -1;
+    fieldClear.setAttribute('aria-hidden', String(!pop));
     fieldCounter.textContent = `${len} / ${fieldInput.maxLength || 60}`;
   };
   fieldInput?.addEventListener('input', syncField);

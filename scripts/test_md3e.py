@@ -3191,6 +3191,425 @@ console.log(JSON.stringify({ postStopCalls, pressedAfterKeyboardClick, remaining
                     continue
                 self.assertTrue((ROOT_DIR / ref_path).exists(), f"{doc_name} references missing path: {ref_path}")
 
+    def test_component_css_accessibility_fixes(self) -> None:
+        comp_dir = ROOT_DIR / "assets" / "components"
+        text_field_css = (comp_dir / "text-field.css").read_text(encoding="utf-8")
+        button_css = (comp_dir / "button.css").read_text(encoding="utf-8")
+        card_css = (comp_dir / "card.css").read_text(encoding="utf-8")
+        slider_css = (comp_dir / "slider.css").read_text(encoding="utf-8")
+        progress_css = (comp_dir / "progress.css").read_text(encoding="utf-8")
+        checkbox_css = (comp_dir / "checkbox.css").read_text(encoding="utf-8")
+        fab_css = (comp_dir / "fab.css").read_text(encoding="utf-8")
+        toolbar_css = (comp_dir / "toolbar.css").read_text(encoding="utf-8")
+        datepicker_css = (comp_dir / "datepicker.css").read_text(encoding="utf-8")
+        studio_css = STUDIO_CSS.read_text(encoding="utf-8")
+        minimal_html = MINIMAL_HTML.read_text(encoding="utf-8")
+
+        # 1. Text field clear button CSS visibility fallback + minimal.html aria-hidden sync
+        self.assertRegex(text_field_css, r'\.md3e-field__clear\[data-empty="false"\]\s*\{[^}]*--md3e-clear-t:\s*1;')
+        self.assertRegex(text_field_css, r"\.md3e-field__clear:focus-visible\s*\{[^}]*--md3e-clear-t:\s*1;")
+        self.assertIn("fieldClear.setAttribute('aria-hidden', String(!pop));", minimal_html)
+
+        # 2. Outlined controls, split handle, slider & wavy tracks use --md-sys-color-outline
+        self.assertRegex(button_css, r"\.md3e-btn--outlined\s*\{[^}]*var\(--md-sys-color-outline\)")
+        self.assertRegex(button_css, r"\.md3e-icon-btn--outlined\s*\{[^}]*var\(--md-sys-color-outline\)")
+        self.assertRegex(card_css, r"\.optical-card--outlined\s*\{[^}]*var\(--md-sys-color-outline\)")
+        self.assertRegex(studio_css, r"\.studio-split-handle::after\s*\{[^}]*background:\s*var\(--md-sys-color-outline\)")
+        self.assertRegex(slider_css, r"::-webkit-slider-runnable-track\s*\{[^}]*box-shadow:\s*inset 0 0 0 1px var\(--md-sys-color-outline\)")
+        self.assertRegex(slider_css, r"::-moz-range-track\s*\{[^}]*box-shadow:\s*inset 0 0 0 1px var\(--md-sys-color-outline\)")
+        self.assertRegex(progress_css, r"\.md3e-wavy__track\s*\{[^}]*stroke:\s*var\(--md-sys-color-outline\)")
+
+        # 3. Forced-colors system colors in checkbox & wavy progress
+        self.assertRegex(checkbox_css, r"@media\s*\(forced-colors:\s*active\)[\s\S]*\.md3e-checkbox:checked::after\s*\{[^}]*color:\s*HighlightText;")
+        self.assertRegex(checkbox_css, r"@media\s*\(forced-colors:\s*active\)[\s\S]*\.md3e-checkbox:checked\s*\{[^}]*border-color:\s*Highlight;")
+        self.assertRegex(progress_css, r"@media\s*\(forced-colors:\s*active\)[\s\S]*\.md3e-wavy__track\s*\{[^}]*stroke:\s*CanvasText;")
+        self.assertRegex(progress_css, r"@media\s*\(forced-colors:\s*active\)[\s\S]*\.md3e-wavy__active\s*\{[^}]*stroke:\s*Highlight;")
+        self.assertRegex(progress_css, r"@media\s*\(forced-colors:\s*active\)[\s\S]*\.md3e-wavy__stop\s*\{[^}]*fill:\s*Highlight;")
+
+        # 4. Flexible min-height + padding + wrapping instead of fixed heights
+        self.assertRegex(button_css, r"\.md3e-btn\s*\{[^}]*min-height:\s*var\(--md-btn-h\)")
+        self.assertRegex(button_css, r"\.split-btn__action,\s*\.split-btn__trigger\s*\{[^}]*min-height:\s*var\(--md3e-control-h,\s*40px\)")
+        self.assertRegex(button_css, r"\.btn-group__item\s*\{[^}]*min-height:\s*var\(--md3e-control-h,\s*40px\)")
+        self.assertRegex(button_css, r"\.squeeze-btn\s*\{[^}]*min-height:\s*40px;")
+        self.assertRegex(button_css, r"\.toggle-btn\s*\{[^}]*min-height:\s*var\(--md3e-control-h,\s*40px\)")
+        self.assertRegex(fab_css, r"\.fab-menu__item\s*\{[^}]*min-height:\s*56px;")
+        self.assertNotRegex(text_field_css, r"\.md3e-text-field__input\s*\{[^}]*(?<![-\w])height:\s*56px;")
+        self.assertRegex(text_field_css, r"\.md3e-text-field__input\s*\{[^}]*padding:\s*1\.25em 0 0\.25em;")
+        for cls in (r"\.toolbar-docked", r"\.toolbar-floating", r"\.md3e-toolbar-adaptive"):
+            self.assertRegex(toolbar_css, rf"{cls}\s*\{{[^}}]*min-height:\s*64px;")
+
+        # 5. Date picker outside-month days use full-opacity on-surface-variant
+        self.assertRegex(datepicker_css, r'\.md3e-dp__day\[data-outside-month="true"\]\s*\{[^}]*color:\s*var\(--md-sys-color-on-surface-variant\);')
+        self.assertNotIn("55%", datepicker_css)
+
+        # 6. Button groups use overflow: visible and elevate focused items to z-index: 2
+        self.assertRegex(button_css, r'\.btn-group\[data-group-mode="single"\]\s*\{[^}]*overflow:\s*visible;')
+        self.assertRegex(button_css, r"\.btn-group--squeeze\s*\{[^}]*overflow:\s*visible;")
+        self.assertRegex(button_css, r"\.btn-group__item:focus-visible\s*\{[^}]*z-index:\s*2;")
+        self.assertRegex(button_css, r"\.squeeze-btn:focus-visible\s*\{[^}]*z-index:\s*2;")
+
+    def test_continuous_animation_runtime_hardening(self) -> None:
+        # 1. Wavy progress metrics caching and IntersectionObserver gating in both starters
+        index_html = STARTER_HTML.read_text(encoding="utf-8")
+        bento_html = BENTO_HTML.read_text(encoding="utf-8")
+
+        def extract_js_body(src: str, start_marker: str, end_marker: str) -> str:
+            start = src.index(start_marker)
+            end = src.index(end_marker, start)
+            return src[start:end]
+
+        draw_wavy_body = extract_js_body(index_html, "const drawWavy = (dt = 1 / 60) => {", "const tickWavy = (ts) => {")
+        tick_wavy_index = extract_js_body(index_html, "const tickWavy = (ts) => {", "const setWavyPct = (next) => {")
+        draw_bento_body = extract_js_body(bento_html, "function drawBentoWavy(dt = 1 / 60) {", "function tickWavy(ts) {")
+        tick_wavy_bento = extract_js_body(bento_html, "function tickWavy(ts) {", "function setRolloutPct(next) {")
+
+        for label, body in (
+            ("index.html drawWavy", draw_wavy_body),
+            ("index.html tickWavy", tick_wavy_index),
+            ("desktop-bento.html drawBentoWavy", draw_bento_body),
+            ("desktop-bento.html tickWavy", tick_wavy_bento),
+        ):
+            for forbidden in ("clientWidth", "getComputedStyle", "offsetParent"):
+                self.assertNotIn(forbidden, body, f"{label} must not read {forbidden} per frame")
+
+        self.assertIn("IntersectionObserver", index_html)
+        self.assertIn("observe(wavyLab)", index_html)
+        self.assertIn("rmQuery.addEventListener('change'", index_html)
+        self.assertIn("IntersectionObserver", bento_html)
+        self.assertIn("observe(canvasHost)", bento_html)
+
+        # 2. Global pause contract and static prefers-reduced-motion fallbacks
+        progress_css = (ROOT_DIR / "assets" / "components" / "progress.css").read_text(encoding="utf-8")
+        shapes_css = (ROOT_DIR / "assets" / "tokens" / "md3e-shapes.css").read_text(encoding="utf-8")
+        select_css = (ROOT_DIR / "assets" / "components" / "select.css").read_text(encoding="utf-8")
+        components_css = COMPONENTS_CSS.read_text(encoding="utf-8")
+
+        for label, css_text in (
+            ("progress.css", progress_css),
+            ("md3e-shapes.css", shapes_css),
+            ("md3e-components.css", components_css),
+        ):
+            self.assertIn('[data-animations-paused="true"] .md3e-loading-indicator__svg', css_text, label)
+            self.assertIn('[data-animations-paused="true"] .md3e-loading-indicator__path', css_text, label)
+
+        self.assertNotIn("md3e-loader-reduced-pulse", shapes_css)
+        rm_shapes = shapes_css[shapes_css.index("@media (prefers-reduced-motion: reduce)"):]
+        self.assertIn("animation: none;", rm_shapes)
+        self.assertIn("opacity: 1;", rm_shapes)
+
+        rm_select = select_css[select_css.index("@media (prefers-reduced-motion: reduce)"):]
+        self.assertIn(".md3e-base-select::picker-icon", rm_select)
+        self.assertIn(".md3e-base-select::picker-icon", components_css)
+
+        self.assertNotIn("*:not(.md3e-loading-indicator__svg)", bento_html)
+        self.assertIn("data-animations-paused", bento_html)
+        self.assertIn("Resume telemetry", bento_html)
+        self.assertIn("Pause telemetry", bento_html)
+
+        # 3. Canonical shape anchoring, Morph pair caching, and freeze-depth cap in md3e-morph.js
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Node.js not installed")
+
+        js_driver = r"""
+let simNow = 0;
+const rafQueue = [];
+globalThis.requestAnimationFrame = (cb) => { rafQueue.push(cb); return rafQueue.length; };
+globalThis.cancelAnimationFrame = () => {};
+
+const { createShapeMorpher, LOADING_SEQUENCE } = await import('./assets/tokens/md3e-morph.js');
+
+const advanceMs = (ms) => {
+  const dt = 1000 / 60;
+  const end = simNow + ms;
+  while (simNow + dt <= end + 0.001) {
+    simNow += dt;
+    const cbs = rafQueue.splice(0, rafQueue.length);
+    for (const cb of cbs) cb(simNow);
+  }
+};
+
+// 3a. 60 LOADING_SEQUENCE ticks at 650ms (stiffness: 200, damping: 0.6)
+let lastD = '';
+const pathEl = { setAttribute(k, v) { if (k === 'd') lastD = v; } };
+const seqMorpher = createShapeMorpher(pathEl, {
+  initialShape: LOADING_SEQUENCE[0],
+  scale: 0.84,
+  stiffness: 200,
+  damping: 0.6,
+});
+seqMorpher.morphTo(LOADING_SEQUENCE[0], { immediate: true });
+
+const firstCycleMorphs = new Map();
+let maxSeqCubics = 0;
+let maxSeqPathChars = 0;
+let cacheHitsAfterFirstCycle = 0;
+let postFirstCycleTicks = 0;
+
+for (let step = 1; step <= 60; step++) {
+  const idx = step % LOADING_SEQUENCE.length;
+  const prevIdx = (step - 1) % LOADING_SEQUENCE.length;
+  const pairKey = `${LOADING_SEQUENCE[prevIdx]}->${LOADING_SEQUENCE[idx]}`;
+  seqMorpher.morphTo(LOADING_SEQUENCE[idx]);
+  if (step <= LOADING_SEQUENCE.length) {
+    firstCycleMorphs.set(pairKey, seqMorpher.morph);
+  } else {
+    postFirstCycleTicks += 1;
+    if (firstCycleMorphs.get(pairKey) === seqMorpher.morph) {
+      cacheHitsAfterFirstCycle += 1;
+    }
+  }
+  advanceMs(650);
+  maxSeqCubics = Math.max(maxSeqCubics, seqMorpher.morph.morphMatch.length);
+  maxSeqPathChars = Math.max(maxSeqPathChars, lastD.length);
+}
+seqMorpher.destroy();
+
+// 3b. 40 rapid 150ms multi-shape retargets across 4 distinct shapes
+const rapidShapes = ['soft-burst', 'cookie-9-sided', 'pentagon', 'sunny'];
+let rapidD = '';
+const rapidEl = { setAttribute(k, v) { if (k === 'd') rapidD = v; } };
+const rapidMorpher = createShapeMorpher(rapidEl, {
+  initialShape: rapidShapes[0],
+  stiffness: 200,
+  damping: 0.6,
+});
+let maxRapid150Cubics = 0;
+let maxRapid150Chars = 0;
+for (let i = 1; i <= 40; i++) {
+  rapidMorpher.morphTo(rapidShapes[i % rapidShapes.length]);
+  advanceMs(150);
+  maxRapid150Cubics = Math.max(maxRapid150Cubics, rapidMorpher.morph.morphMatch.length);
+  maxRapid150Chars = Math.max(maxRapid150Chars, rapidD.length);
+}
+rapidMorpher.destroy();
+
+// 3c. 40 forced mid-flight retargets at progress ~= 0.5 across 4 distinct shapes
+let midD = '';
+const midEl = { setAttribute(k, v) { if (k === 'd') midD = v; } };
+const midMorpher = createShapeMorpher(midEl, {
+  initialShape: rapidShapes[0],
+  stiffness: 200,
+  damping: 0.6,
+});
+let maxMidFlightCubics = 0;
+for (let i = 1; i <= 40; i++) {
+  midMorpher.morphTo(rapidShapes[i % rapidShapes.length]);
+  // Advance until progress is near 0.5 (~90ms for k=200, z=0.6)
+  advanceMs(90);
+  maxMidFlightCubics = Math.max(maxMidFlightCubics, midMorpher.morph.morphMatch.length);
+}
+midMorpher.destroy();
+
+console.log(JSON.stringify({
+  maxSeqCubics,
+  maxSeqPathChars,
+  cacheHitsAfterFirstCycle,
+  postFirstCycleTicks,
+  maxRapid150Cubics,
+  maxRapid150Chars,
+  maxMidFlightCubics,
+}));
+"""
+        raw = subprocess.check_output(
+            [node_bin, "--input-type=module", "-e", js_driver],
+            cwd=str(ROOT_DIR),
+            text=True,
+        )
+        out = json.loads(raw)
+        self.assertLessEqual(out["maxSeqCubics"], 80, f"LOADING_SEQUENCE cubics grew unbounded: {out}")
+        self.assertLess(out["maxSeqPathChars"], 3000, f"LOADING_SEQUENCE path length grew unbounded: {out}")
+        self.assertEqual(
+            out["cacheHitsAfterFirstCycle"],
+            out["postFirstCycleTicks"],
+            f"Expected 100% Morph cache reuse after first cycle: {out}",
+        )
+        self.assertLessEqual(out["maxRapid150Cubics"], 160, f"Rapid 150ms retargets grew unbounded: {out}")
+        self.assertLessEqual(out["maxMidFlightCubics"], 160, f"Mid-flight retargets grew unbounded: {out}")
+
+    def test_line_index_matches_prefix_newline_count(self) -> None:
+        samples = [
+            "",
+            "single line",
+            "line1\nline2\nline3",
+            "line1\nline2\nline3\n",
+            "crlf1\r\ncrlf2\r\n\r\nend",
+            "\n\n\n",
+        ]
+        for text in samples:
+            idx = audit_md3e.LineIndex(text)
+            self.assertEqual(idx.line_count, text.count("\n") + 1)
+            for offset in range(len(text) + 1):
+                expected_zero = text[:offset].count("\n")
+                self.assertEqual(
+                    idx.zero_based_line(offset),
+                    expected_zero,
+                    f"zero_based_line mismatch for text={text!r} offset={offset}",
+                )
+                self.assertEqual(
+                    idx.line_number(offset),
+                    expected_zero + 1,
+                    f"line_number mismatch for text={text!r} offset={offset}",
+                )
+
+    def test_single_pass_css_parser_edge_cases_and_brace_parity(self) -> None:
+        css = (
+            "/* comment with { and } */\n"
+            ".card {\n"
+            "  --custom-ignore: 1px solid red;\n"
+            "  --md-sys-color-primary: #6750a4;\n"
+            "  content: \"escaped \\\" { } ; \\\"\\nstill-string\";\n"
+            "  background-image: url('single \\' { } ; \\'');\n"
+            "  color: var(--md-sys-color-on-surface);\n"
+            "  &:hover {\n"
+            "    opacity: 0.9;\n"
+            "  }\n"
+            "}\n"
+        )
+        parsed = audit_md3e.parse_css(css, base_line=10)
+        self.assertEqual(parsed.brace_errors, ())
+        self.assertEqual(audit_md3e.parse_css_rules(css, base_line=10), list(parsed.rules))
+
+        by_sel = {r.selector: r for r in parsed.rules}
+        self.assertIn(".card", by_sel)
+        self.assertIn("&:hover", by_sel)
+        card = by_sel[".card"]
+        self.assertEqual(card.start_line, 11)
+        self.assertIn("--md-sys-color-primary", card.custom_color_vars)
+        self.assertNotIn("--custom-ignore", card.custom_color_vars)
+        card_props = {p: ln for p, _, ln, _ in card.declarations}
+        self.assertEqual(card_props["color"], 16)
+        hover = by_sel["&:hover"]
+        self.assertEqual(hover.start_line, 17)
+        self.assertEqual(hover.declarations[0][0], "opacity")
+        self.assertEqual(hover.declarations[0][2], 18)
+
+        # Unclosed string containing braces must not trigger false MD3E028 errors
+        unclosed_str_css = '.a { content: "unclosed { } ; }'
+        unclosed_str_parsed = audit_md3e.parse_css(unclosed_str_css, base_line=1)
+        self.assertEqual(len(unclosed_str_parsed.brace_errors), 1)
+        self.assertEqual(unclosed_str_parsed.brace_errors[0].kind, "unclosed")
+
+        # Stray closing brace and unclosed block must emit MD3E028 with exact lines
+        broken_css = ".ok {\n  color: var(--md-sys-color-primary);\n}\n}\n.open {\n  color: var(--md-sys-color-primary);\n"
+        findings = audit_md3e.Checker(pathlib.Path("broken.css"), is_snippet=True).run(broken_css)
+        brace_findings = [f for f in findings if f.code == "MD3E028"]
+        self.assertEqual(len(brace_findings), 2)
+        self.assertEqual(brace_findings[0].line, 4)
+        self.assertIn("Unexpected closing CSS brace", brace_findings[0].message)
+        self.assertEqual(brace_findings[1].line, 5)
+        self.assertIn("Unclosed CSS block", brace_findings[1].message)
+
+    def test_css_parse_cache_deduplication_and_isolation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="md3e-cache-test-") as tmp:
+            root = pathlib.Path(tmp)
+            shared_css = root / "md3e-shared.css"
+            shared_css.write_text(
+                "dialog:modal { overscroll-behavior: contain; }\n",
+                encoding="utf-8",
+            )
+            html_template = (
+                "<!doctype html>\n<html lang=\"en\"><head>\n"
+                "<link rel=\"stylesheet\" href=\"md3e-shared.css\">\n"
+                "<style>\n.btn { color: var(--md-sys-color-primary); }\n</style>\n"
+                "</head><body>\n"
+                "<dialog aria-label=\"Info\"><button type=\"button\">Close</button></dialog>\n"
+                "</body></html>\n"
+            )
+            (root / "page1.html").write_text(html_template, encoding="utf-8")
+            (root / "page2.html").write_text(html_template, encoding="utf-8")
+
+            audit_md3e._LINKED_CSS_CACHE.clear()
+            orig_parse_css = audit_md3e.parse_css
+            parse_calls: list[tuple[str, int]] = []
+
+            def counting_parse_css(css_text: str, base_line: int = 1):
+                parse_calls.append((css_text, base_line))
+                return orig_parse_css(css_text, base_line=base_line)
+
+            audit_md3e.parse_css = counting_parse_css
+            try:
+                reports, scanned = audit_md3e.audit([str(root)], [], mode="strict")
+            finally:
+                audit_md3e.parse_css = orig_parse_css
+
+            self.assertEqual(scanned, 3)
+            self.assertEqual(reports, [])
+            # 1 parse for md3e-shared.css (shared across direct CSS scan + page1 + page2)
+            # + 1 parse per inline <style> block (page1 + page2), NOT 2 per inline block
+            shared_calls = [c for c in parse_calls if "dialog:modal" in c[0]]
+            inline_calls = [c for c in parse_calls if ".btn" in c[0]]
+            self.assertEqual(len(shared_calls), 1, f"Expected shared CSS to parse once, got {len(shared_calls)}")
+            self.assertEqual(len(inline_calls), 2, f"Expected each inline style block to parse once, got {len(inline_calls)}")
+
+            # Verify cache isolation: mutating cloned RuleBlocks must not affect cached entry
+            cached = audit_md3e._parse_css_file_cached(shared_css.resolve())
+            self.assertIsNotNone(cached)
+            first_clone = audit_md3e._clone_rule_blocks(cached.rules)
+            first_clone[0].declarations.append(("color", "red", 1, "color: red"))
+            first_clone[0].selector = ".mutated"
+            second_clone = audit_md3e._clone_rule_blocks(cached.rules)
+            self.assertEqual(second_clone[0].selector, "dialog:modal")
+            self.assertEqual(len(second_clone[0].declarations), 1)
+
+    def test_linked_css_path_containment_blocks_traversal_absolute_and_symlinks(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="md3e-containment-test-") as tmp:
+            root = pathlib.Path(tmp)
+            outside = root / "outside"
+            outside.mkdir()
+            canary = outside / "md3e-canary.css"
+            canary.write_text("dialog:modal { overscroll-behavior: contain; }\n", encoding="utf-8")
+
+            scan_root = root / "scan"
+            sub = scan_root / "pages"
+            sub.mkdir(parents=True)
+            in_root_components = scan_root / "components"
+            in_root_components.mkdir()
+            (in_root_components / "md3e-local.css").write_text(
+                "dialog:modal { overscroll-behavior: contain; }\n",
+                encoding="utf-8",
+            )
+            symlink_css = sub / "md3e-symlink.css"
+            symlink_css.symlink_to(canary)
+
+            def make_doc(href: str) -> str:
+                return (
+                    "<!doctype html>\n<html lang=\"en\"><head>\n"
+                    f"<link rel=\"stylesheet\" href=\"{href}\">\n"
+                    "</head><body>\n"
+                    "<dialog id=\"d\" aria-label=\"Confirm\"><button type=\"button\">OK</button></dialog>\n"
+                    "</body></html>\n"
+                )
+
+            for name, href in (
+                ("baseline.html", "../../outside/md3e-nonexistent.css"),
+                ("rel_traversal.html", "../../outside/md3e-canary.css"),
+                ("abs_path.html", str(canary)),
+                ("symlink_escape.html", "md3e-symlink.css"),
+            ):
+                p = sub / name
+                p.write_text(make_doc(href), encoding="utf-8")
+                reports, _ = audit_md3e.audit([str(p)], [], mode="strict")
+                codes = [f.code for rep in reports for f in rep.findings]
+                self.assertIn("MD3E029", codes, f"{name} must not read out-of-root CSS ({href})")
+
+            # Scanning scan_root as a directory allows in-root sibling ../components/md3e-local.css
+            valid_page = sub / "valid.html"
+            valid_page.write_text(make_doc("../components/md3e-local.css"), encoding="utf-8")
+            dir_reports, _ = audit_md3e.audit([str(scan_root)], [], mode="strict")
+            valid_codes = [
+                f.code
+                for rep in dir_reports
+                if rep.path.endswith("valid.html")
+                for f in rep.findings
+            ]
+            self.assertNotIn("MD3E029", valid_codes, "In-root sibling stylesheet should be loaded")
+
+            # Single-file audit of shipped minimal.html still resolves shipped components fallback
+            min_reports, min_scanned = audit_md3e.audit([str(MINIMAL_HTML)], [], mode="strict")
+            self.assertEqual(min_scanned, 1)
+            self.assertEqual(min_reports, [])
+
     def test_starter_css_splitting_and_on_demand_preset_seeds(self) -> None:
         index_html = STARTER_HTML.read_text(encoding="utf-8")
         bento_html = BENTO_HTML.read_text(encoding="utf-8")

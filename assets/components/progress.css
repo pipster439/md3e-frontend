@@ -4,7 +4,9 @@
  * ========================================================================== */
 
 .md3e-loading-indicator.is-paused .md3e-loading-indicator__svg,
-.md3e-loading-indicator.is-paused .md3e-loading-indicator__path {
+.md3e-loading-indicator.is-paused .md3e-loading-indicator__path,
+[data-animations-paused="true"] .md3e-loading-indicator__svg,
+[data-animations-paused="true"] .md3e-loading-indicator__path {
   animation-play-state: paused;
 }
 
@@ -23,7 +25,7 @@
 }
 .md3e-wavy__track {
   fill: none;
-  stroke: var(--md-sys-color-secondary-container);
+  stroke: var(--md-sys-color-outline);
   stroke-width: 4;
   stroke-linecap: round;
 }
@@ -40,4 +42,16 @@
   inline-size: 52px;
   block-size: 52px;
   flex-shrink: 0;
+}
+
+@media (forced-colors: active) {
+  .md3e-wavy__track {
+    stroke: CanvasText;
+  }
+  .md3e-wavy__active {
+    stroke: Highlight;
+  }
+  .md3e-wavy__stop {
+    fill: Highlight;
+  }
 }
