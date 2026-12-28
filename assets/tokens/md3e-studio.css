@@ -501,11 +501,60 @@
   gap: var(--md-sys-spacing-1);
 }
 
+.studio-scrubber-control {
+  display: flex;
+  align-items: center;
+  gap: var(--md-sys-spacing-2);
+  inline-size: 100%;
+}
+
+.studio-step-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  inline-size: 28px;
+  block-size: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+  font-family: inherit;
+  font-size: var(--md-sys-typescale-label-large-size);
+  line-height: 1;
+  font-weight: var(--md-sys-typescale-label-large-weight);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--md-bento-motion-fast-effects, var(--md-sys-motion-fast-effects)),
+              color var(--md-bento-motion-fast-effects, var(--md-sys-motion-fast-effects)),
+              transform var(--md-bento-motion-fast-spatial, var(--md-sys-motion-fast-spatial));
+}
+
+.studio-step-btn:hover {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.studio-step-btn:active {
+  transform: scale(0.95);
+}
+
+.studio-step-btn:focus-visible {
+  outline: var(--md-sys-focus-ring-width, 3px) solid var(--md-sys-color-secondary);
+  outline-offset: var(--md-sys-focus-ring-gap, 2px);
+}
+
 .studio-scrubber {
   --studio-scrubber-pct: 50%;
   --studio-scrubber-fill: color-mix(in oklab, var(--md-sys-color-secondary-container) 86%, transparent);
   --studio-scrubber-indicator: var(--md-sys-color-secondary);
   position: relative;
+  flex: 1 1 auto;
+  min-inline-size: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -764,14 +813,34 @@ dialog.studio-cmd-dialog::backdrop {
 }
 
 /* ----------------------------------------------------------------------------
- * 7. Resizable Bento Split Handle (.studio-split-handle)
+ * 7. Resizable Bento Split Handle (.studio-split-handle) & Single-Pointer Controls
  * -------------------------------------------------------------------------- */
+.studio-split-column {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--md-sys-spacing-1);
+  inline-size: 28px;
+  min-inline-size: 24px;
+  align-self: stretch;
+}
+
+.studio-split-column[hidden] {
+  display: none;
+}
+
 .studio-split-handle {
   position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  inline-size: 16px;
+  inline-size: 28px;
+  min-inline-size: 24px;
   min-block-size: var(--md-sys-touch-target-min, 48px);
   align-self: stretch;
   border-radius: var(--md-sys-shape-corner-full);
@@ -785,8 +854,8 @@ dialog.studio-cmd-dialog::backdrop {
   content: "";
   position: absolute;
   inset-block: 0;
-  inset-inline: -10px;
-  min-inline-size: var(--md-sys-touch-target-min, 48px);
+  inset-inline: 0;
+  min-inline-size: 24px;
   min-block-size: var(--md-sys-touch-target-min, 48px);
 }
 
@@ -812,7 +881,26 @@ dialog.studio-cmd-dialog::backdrop {
   outline-offset: var(--md-sys-focus-ring-gap, 2px);
 }
 
+.studio-split-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding-block: 2px;
+}
+
+.studio-split-btn {
+  inline-size: 24px;
+  block-size: 24px;
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  border-radius: var(--md-sys-shape-corner-full);
+  font-size: var(--md-sys-typescale-label-medium-size);
+}
+
 @media (max-width: 1199px) {
+  .studio-split-column,
   .studio-split-handle {
     display: none;
   }
@@ -1032,6 +1120,7 @@ dialog.studio-cmd-dialog::backdrop {
   :root[data-studio-profile="personal-studio"] .studio-status-pill,
   #studio-tuner-panel,
   .studio-scrubber,
+  .studio-step-btn,
   .studio-tuner__btn,
   .studio-cmd-item,
   .studio-split-handle::after {
@@ -1067,6 +1156,7 @@ dialog.studio-cmd-dialog::backdrop {
   :root[data-studio-profile="personal-studio"] .studio-status-pill,
   #studio-tuner-panel,
   dialog.studio-cmd-dialog,
+  .studio-step-btn,
   .studio-tuner__btn,
   .studio-cmd-dialog__input,
   .studio-cmd-item,
@@ -1103,6 +1193,7 @@ dialog.studio-cmd-dialog::backdrop {
     backdrop-filter: none;
   }
   .studio-scrubber:focus-visible,
+  .studio-step-btn:focus-visible,
   .studio-tuner__btn:focus-visible,
   .studio-cmd-dialog__input:focus-visible,
   .studio-cmd-item:focus-visible,
